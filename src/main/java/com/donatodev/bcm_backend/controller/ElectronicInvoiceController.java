@@ -103,7 +103,9 @@ public class ElectronicInvoiceController {
     }
 
     @PostMapping("/{invoiceId}/match/confirm")
-    @PreAuthorize("hasRole('ADMIN')")
+    // A responsabile too, on the contracts assigned to them: they know that
+    // supplier best. The service refuses anyone else's (checkManagerCanAccess).
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     public ResponseEntity<ElectronicInvoiceDTO> confirmMatch(
             @PathVariable UUID contractId,
             @PathVariable UUID invoiceId,
@@ -112,7 +114,9 @@ public class ElectronicInvoiceController {
     }
 
     @PostMapping("/{invoiceId}/match/reject")
-    @PreAuthorize("hasRole('ADMIN')")
+    // A responsabile too, on the contracts assigned to them: they know that
+    // supplier best. The service refuses anyone else's (checkManagerCanAccess).
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     public ResponseEntity<ElectronicInvoiceDTO> rejectMatch(
             @PathVariable UUID contractId,
             @PathVariable UUID invoiceId) {

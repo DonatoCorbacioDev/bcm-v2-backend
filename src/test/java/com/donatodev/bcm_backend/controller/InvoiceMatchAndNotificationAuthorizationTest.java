@@ -141,7 +141,10 @@ class InvoiceMatchAndNotificationAuthorizationTest {
     @ParameterizedTest(name = "invoice match: {0} -> {1}")
     @CsvSource({"manual,200", "suggested,200", "foreignManual,404", "foreignSuggested,404",
             "missing,404", "otherContractManual,400", "otherContractSuggested,400", "noCandidate,400",
-            "alreadyConfirmedElsewhere,400", "missingTenant,403", "managerRole,403"})
+            "alreadyConfirmedElsewhere,400", "missingTenant,403", "managerRole,200"})
+    // managerRole: the role check now lets a responsabile through; whether the
+    // contract is theirs is the service's call, covered for a colleague's
+    // contract by BolaAuthorizationMatrixTest.
     void shouldScopeBothManualAndSuggestedFinancialValues(String scenario, int expectedStatus) throws Exception {
         Organization org = organization();
         Organization otherOrg = organization();

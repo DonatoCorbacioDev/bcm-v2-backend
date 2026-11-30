@@ -75,8 +75,8 @@ OpenAPI schema is served at `/api/v1/api-docs` outside production.
 | `/contracts/{contractId}/documents` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.uploadDocument` |
 | `/contracts/{contractId}/invoices/match/recompute` | POST | `hasRole('ADMIN')` | `ElectronicInvoiceController.recomputeMatches` |
 | `/contracts/{contractId}/invoices/{invoiceId}/download` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ElectronicInvoiceController.downloadInvoice` |
-| `/contracts/{contractId}/invoices/{invoiceId}/match/confirm` | POST | `hasRole('ADMIN')` | `ElectronicInvoiceController.confirmMatch` |
-| `/contracts/{contractId}/invoices/{invoiceId}/match/reject` | POST | `hasRole('ADMIN')` | `ElectronicInvoiceController.rejectMatch` |
+| `/contracts/{contractId}/invoices/{invoiceId}/match/confirm` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ElectronicInvoiceController.confirmMatch` |
+| `/contracts/{contractId}/invoices/{invoiceId}/match/reject` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ElectronicInvoiceController.rejectMatch` |
 | `/contracts/{contractId}/invoices/{invoiceId}/payment-details` | PATCH | `hasAnyRole('ADMIN','MANAGER')` | `ElectronicInvoiceController.updatePaymentDetails` |
 | `/contracts/{contractId}/invoices/{invoiceId}` | DELETE | `hasRole('ADMIN')` | `ElectronicInvoiceController.deleteInvoice` |
 | `/contracts/{contractId}/invoices/{invoiceId}` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ElectronicInvoiceController.getInvoice` |

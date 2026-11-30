@@ -425,11 +425,12 @@ class ElectronicInvoiceControllerTest {
         @Test
         @Order(2)
         @WithMockUser(roles = "MANAGER")
-        @DisplayName("Manager cannot confirm — returns 403")
-        void shouldReturn403ForManager() throws Exception {
+        @DisplayName("A responsabile gets past the role check: the service then allows only their own contracts")
+        void shouldLetAManagerReachTheService() throws Exception {
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .post("/contracts/" + contractId + "/invoices/" + uid(1) + "/match/confirm"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isOk());
+            org.mockito.Mockito.verify(electronicInvoiceService).confirmMatch(any(UUID.class), any(UUID.class), any());
         }
 
         @Test
@@ -468,11 +469,12 @@ class ElectronicInvoiceControllerTest {
         @Test
         @Order(2)
         @WithMockUser(roles = "MANAGER")
-        @DisplayName("Manager cannot reject — returns 403")
-        void shouldReturn403ForManager() throws Exception {
+        @DisplayName("A responsabile gets past the role check: the service then allows only their own contracts")
+        void shouldLetAManagerReachTheService() throws Exception {
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .post("/contracts/" + contractId + "/invoices/" + uid(1) + "/match/reject"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isOk());
+            org.mockito.Mockito.verify(electronicInvoiceService).rejectMatch(any(UUID.class), any(UUID.class));
         }
     }
 

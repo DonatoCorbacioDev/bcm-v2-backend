@@ -343,4 +343,73 @@ class WeeklyDigestServiceTest {
             verify(emailService, times(1)).sendEmail(anyString(), anyString(), anyString());
         }
     }
+
+    @Nested
+    @DisplayName("Each responsabile, only their contracts")
+    class ManagersDigest {
+
+        private Users managerUser(UUID managerId, String email) {
+            Managers m = new Managers();
+            m.setId(managerId);
+            m.setEmail(email);
+            Users u = new Users();
+            u.setManager(m);
+            return u;
+        }
+
+        private Contracts assignedTo(String number, UUID managerId, LocalDate endDate) {
+            Contracts c = contract(number, "Fornitore " + number, endDate);
+            Managers m = new Managers();
+            m.setId(managerId);
+            c.setManager(m);
+            return c;
+        }
+
+        @Test
+        @DisplayName("sends a responsabile only the contracts assigned to them, and nothing to one with none expiring")
+        void sendsEachManagerTheirOwn() {
+            Organization o = org(uid(7));
+            LocalDate today = LocalDate.now();
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(7))).thenReturn(List.of(
+                    assignedTo("GIO-1", uid(21), today.plusDays(5)),
+                    assignedTo("ANNA-1", uid(22), today.plusDays(9))));
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(7), "ADMIN")).thenReturn(List.of());
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(7), "MANAGER")).thenReturn(List.of(
+                    managerUser(uid(21), "giorgio@acme.example"),
+                    managerUser(uid(23), "luca@acme.example")));
+
+            int sent = weeklyDigestService.sendDigestForOrg(o);
+
+            assertThat(sent).isEqualTo(1);
+            org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(eq("giorgio@acme.example"), eq("[BCM] Riepilogo settimanale — 1 contratto in scadenza"), body.capture());
+            assertThat(body.getValue()).contains("I tuoi contratti questa settimana").contains("GIO-1").doesNotContain("ANNA-1");
+            verify(emailService, never()).sendEmail(eq("luca@acme.example"), anyString(), anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("The table")
+    class Table {
+
+        @Test
+        @DisplayName("calls the other party Controparte: a supplier is not a customer")
+        void saysControparte() {
+            String html = weeklyDigestService.buildHtmlBody("Acme", LocalDate.now(),
+                    List.of(contract("C-1", "Impianti S.r.l.", LocalDate.now().plusDays(3))));
+
+            assertThat(html).contains("<th>Controparte</th>").doesNotContain("<th>Cliente</th>");
+        }
+
+        @Test
+        @DisplayName("counts whole days across a month end: 29 days away is not urgent")
+        void countsWholeDays() {
+            LocalDate today = LocalDate.of(2026, 11, 30);
+            String html = weeklyDigestService.buildHtmlBody("Acme", today,
+                    List.of(contract("C-2", "Rossi", LocalDate.of(2026, 12, 29))));
+
+            assertThat(html).doesNotContain("class='badge-urgent'").contains("class='badge-normal'")
+                    .doesNotContain("Contratti critici");
+        }
+    }
 }
