@@ -10,7 +10,10 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -18,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Organization;
 import com.donatodev.bcm_backend.entity.Users;
@@ -72,16 +76,27 @@ public class WeeklyDigestService {
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         LocalDate window = today.plusDays(EXPIRY_WINDOW_DAYS);
 
+        // A tacit renewal's date is its last day to give notice, not its end
+        // (the end only renews it): those go in their own list, first.
+        List<Contracts> notice = contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, org.getId())
+                .stream()
+                .filter(c -> c.noticeDeadline() != null
+                        && !c.noticeDeadline().isBefore(today) && !c.noticeDeadline().isAfter(window))
+                .sorted(Comparator.comparing(Contracts::noticeDeadline))
+                .toList();
         List<Contracts> expiring = contractsRepository
-                .findExpiringContractsByOrg(today, window, org.getId());
-        if (expiring.isEmpty()) {
+                .findExpiringContractsByOrg(today, window, org.getId())
+                .stream()
+                .filter(c -> c.noticeDeadline() == null)
+                .toList();
+        if (expiring.isEmpty() && notice.isEmpty()) {
             return 0;
         }
 
         int count = 0;
         // The admins: the whole organization.
-        String subject = buildSubject(expiring.size());
-        String body = buildHtmlBody(org.getName(), today, expiring);
+        String subject = buildSubject(notice.size(), expiring.size());
+        String body = buildHtmlBody(org.getName(), today, expiring, notice, false);
         for (Users admin : usersRepository.findByOrganizationIdAndRoleRole(org.getId(), "ADMIN")) {
             String to = emailOf(admin);
             if (to != null) {
@@ -97,15 +112,20 @@ public class WeeklyDigestService {
             if (to == null || manager.getManager().getId() == null) {
                 continue;
             }
-            List<Contracts> theirs = expiring.stream()
-                    .filter(c -> c.getManager() != null && manager.getManager().getId().equals(c.getManager().getId()))
-                    .toList();
-            if (!theirs.isEmpty()) {
-                emailService.sendEmail(to, buildSubject(theirs.size()), buildHtmlBody(org.getName(), today, theirs, true));
+            UUID mine = manager.getManager().getId();
+            List<Contracts> theirs = expiring.stream().filter(c -> assignedTo(c, mine)).toList();
+            List<Contracts> theirNotice = notice.stream().filter(c -> assignedTo(c, mine)).toList();
+            if (!theirs.isEmpty() || !theirNotice.isEmpty()) {
+                emailService.sendEmail(to, buildSubject(theirNotice.size(), theirs.size()),
+                        buildHtmlBody(org.getName(), today, theirs, theirNotice, true));
                 count++;
             }
         }
         return count;
+    }
+
+    private static boolean assignedTo(Contracts contract, UUID managerId) {
+        return contract.getManager() != null && managerId.equals(contract.getManager().getId());
     }
 
     /** The address of a user's manager profile, or null when there is none to write to. */
@@ -116,18 +136,32 @@ public class WeeklyDigestService {
         return user.getManager().getEmail();
     }
 
-    private String buildSubject(int expiringCount) {
-        return expiringCount == 1
-                ? "[BCM] Riepilogo settimanale — 1 contratto in scadenza"
-                : String.format("[BCM] Riepilogo settimanale — %d contratti in scadenza", expiringCount);
+    /** "1 disdetta da decidere, 2 contratti in scadenza": the notice deadlines first, they cost money. */
+    private String buildSubject(int noticeCount, int expiringCount) {
+        List<String> parts = new ArrayList<>();
+        if (noticeCount > 0) {
+            parts.add(noticeCount == 1 ? "1 disdetta da decidere" : noticeCount + " disdette da decidere");
+        }
+        if (expiringCount > 0) {
+            parts.add(expiringCount == 1 ? "1 contratto in scadenza" : expiringCount + " contratti in scadenza");
+        }
+        return "[BCM] Riepilogo settimanale — " + String.join(", ", parts);
     }
 
     String buildHtmlBody(String orgName, LocalDate today, List<Contracts> expiring) {
-        return buildHtmlBody(orgName, today, expiring, false);
+        return buildHtmlBody(orgName, today, expiring, List.of(), false);
     }
 
-    /** {@code onlyTheirs}: the digest of a responsabile, about the contracts assigned to them. */
     String buildHtmlBody(String orgName, LocalDate today, List<Contracts> expiring, boolean onlyTheirs) {
+        return buildHtmlBody(orgName, today, expiring, List.of(), onlyTheirs);
+    }
+
+    /**
+     * {@code notice}: tacit renewals whose last day to give notice is near;
+     * {@code onlyTheirs}: the digest of a responsabile, about the contracts assigned to them.
+     */
+    String buildHtmlBody(String orgName, LocalDate today, List<Contracts> expiring, List<Contracts> notice,
+            boolean onlyTheirs) {
         String generatedAt = LocalDateTime.now(ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));
 
@@ -157,6 +191,7 @@ public class WeeklyDigestService {
           .append(CLOSE_DIV)
           .append("<div class='content'>");
 
+        appendNoticeSection(sb, notice, today);
         appendExpiringSection(sb, expiring, today);
         appendCriticalSection(sb, expiring, today);
 
@@ -171,7 +206,7 @@ public class WeeklyDigestService {
     }
 
     private void appendExpiringSection(StringBuilder sb, List<Contracts> expiring, LocalDate today) {
-        sb.append("<div class='section-title'>Scadenze imminenti (prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni)</div>");
+        sb.append("<div class='section-title'>Contratti che finiscono (prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni)</div>");
         if (expiring.isEmpty()) {
             sb.append("<p class='empty'>Nessun contratto in scadenza nei prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni.</p>");
             return;
@@ -194,6 +229,41 @@ public class WeeklyDigestService {
             sb.append("<p style='font-size:12px;color:#6b7280;margin-top:8px'>")
               .append("+ ").append(expiring.size() - MAX_ROWS)
               .append(" altri contratti in scadenza. Accedi a BCM per la lista completa.</p>");
+        }
+    }
+
+    private void appendNoticeSection(StringBuilder sb, List<Contracts> notice, LocalDate today) {
+        if (notice.isEmpty()) {
+            return;
+        }
+        sb.append("<div class='section-title'>Ultimo giorno per disdire (prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni)</div>")
+          .append("<p style='font-size:13px;color:#4b5563;margin:0 0 10px'>Se la disdetta non arriva entro quel giorno,"
+                  + " il contratto si rinnova da solo.</p>")
+          .append("<table><thead><tr>")
+          .append("<th>Contratto</th><th>Controparte</th><th>Disdici entro</th><th>Mancano</th>")
+          .append("</tr></thead><tbody>");
+        for (Contracts c : notice.stream().limit(MAX_ROWS).toList()) {
+            long daysLeft = ChronoUnit.DAYS.between(today, c.noticeDeadline());
+            String left;
+            if (daysLeft == 0) {
+                left = "oggi";
+            } else if (daysLeft == 1) {
+                left = "1 giorno";
+            } else {
+                left = daysLeft + " giorni";
+            }
+            sb.append("<tr>")
+              .append("<td>").append(escapeHtml(c.getContractNumber())).append(CLOSE_TD)
+              .append("<td>").append(escapeHtml(c.getCounterparty().getName())).append(CLOSE_TD)
+              .append("<td style='font-weight:600'>").append(c.noticeDeadline().format(DATE_FMT)).append(CLOSE_TD)
+              .append("<td><span class='").append(urgencyBadge(daysLeft)).append("'>").append(left).append("</span>").append(CLOSE_TD)
+              .append("</tr>");
+        }
+        sb.append("</tbody></table>");
+        if (notice.size() > MAX_ROWS) {
+            sb.append("<p style='font-size:12px;color:#6b7280;margin-top:8px'>")
+              .append("+ ").append(notice.size() - MAX_ROWS)
+              .append(" altre disdette da decidere. Accedi a BCM per la lista completa.</p>");
         }
     }
 

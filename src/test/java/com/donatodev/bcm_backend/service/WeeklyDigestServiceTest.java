@@ -412,4 +412,92 @@ class WeeklyDigestServiceTest {
                     .doesNotContain("Contratti critici");
         }
     }
+
+    @Nested
+    @DisplayName("The last day to give notice")
+    class NoticeDeadlines {
+
+        private Contracts tacit(String number, LocalDate endDate, int noticeDays) {
+            Contracts c = contract(number, "Nuvola Cloud", endDate);
+            c.setAutoRenew(true);
+            c.setNoticeDays(noticeDays);
+            c.setRenewalMonths(12);
+            return c;
+        }
+
+        @Test
+        @DisplayName("lists tacit renewals by their last day to give notice, first, and not as ending contracts")
+        void listsNoticeDeadlinesFirst() {
+            Organization o = org(uid(8));
+            LocalDate today = LocalDate.now();
+            Contracts tacit = tacit("NUV-1", today.plusDays(19), 10);
+            when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, uid(8))).thenReturn(List.of(tacit));
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(8)))
+                    .thenReturn(List.of(tacit, contract("END-1", "Rossi", today.plusDays(12))));
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(8), "ADMIN")).thenReturn(List.of(admin("boss@acme.example")));
+
+            weeklyDigestService.sendDigestForOrg(o);
+
+            org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(eq("boss@acme.example"),
+                    eq("[BCM] Riepilogo settimanale — 1 disdetta da decidere, 1 contratto in scadenza"), body.capture());
+            String html = body.getValue();
+            assertThat(html).contains("Ultimo giorno per disdire").contains("si rinnova da solo")
+                    .contains(today.plusDays(9).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                    .contains("9 giorni");
+            assertThat(html.indexOf("Ultimo giorno per disdire")).isLessThan(html.indexOf("Contratti che finiscono"));
+            // The tacit one renews at its end: it is not listed as ending.
+            String ending = html.substring(html.indexOf("Contratti che finiscono"));
+            assertThat(ending).contains("END-1").doesNotContain("NUV-1");
+        }
+
+        @Test
+        @DisplayName("writes even when only a notice deadline is near, and leaves out one already passed or far away")
+        void noticeOnly() {
+            Organization o = org(uid(9));
+            LocalDate today = LocalDate.now();
+            when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, uid(9))).thenReturn(List.of(
+                    tacit("SOON", today.plusDays(10), 10),
+                    tacit("PASSED", today.plusDays(5), 10),
+                    tacit("FAR", today.plusDays(120), 10)));
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(9))).thenReturn(List.of());
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(9), "ADMIN")).thenReturn(List.of(admin("boss@acme.example")));
+
+            assertThat(weeklyDigestService.sendDigestForOrg(o)).isEqualTo(1);
+
+            org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(eq("boss@acme.example"),
+                    eq("[BCM] Riepilogo settimanale — 1 disdetta da decidere"), body.capture());
+            assertThat(body.getValue()).contains("SOON").contains("oggi").doesNotContain("PASSED").doesNotContain("FAR");
+        }
+
+        @Test
+        @DisplayName("gives a responsabile the notice deadlines of their own contracts only")
+        void managerGetsTheirNoticeDeadlines() {
+            Organization o = org(uid(10));
+            LocalDate today = LocalDate.now();
+            Contracts gio = tacit("GIO-T", today.plusDays(19), 10);
+            Managers giorgio = new Managers();
+            giorgio.setId(uid(31));
+            giorgio.setEmail("giorgio@acme.example");
+            gio.setManager(giorgio);
+            Contracts other = tacit("ANNA-T", today.plusDays(20), 10);
+            Managers anna = new Managers();
+            anna.setId(uid(32));
+            other.setManager(anna);
+            when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, uid(10))).thenReturn(List.of(gio, other));
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(10))).thenReturn(List.of());
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(10), "ADMIN")).thenReturn(List.of());
+            Users giorgioUser = new Users();
+            giorgioUser.setManager(giorgio);
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(10), "MANAGER")).thenReturn(List.of(giorgioUser));
+
+            weeklyDigestService.sendDigestForOrg(o);
+
+            org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(eq("giorgio@acme.example"),
+                    eq("[BCM] Riepilogo settimanale — 1 disdetta da decidere"), body.capture());
+            assertThat(body.getValue()).contains("GIO-T").doesNotContain("ANNA-T");
+        }
+    }
 }
