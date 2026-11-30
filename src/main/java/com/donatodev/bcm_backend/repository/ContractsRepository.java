@@ -87,6 +87,9 @@ public interface ContractsRepository extends JpaRepository<Contracts, UUID> {
      */
     List<Contracts> findByManagerId(UUID managerId);
 
+    /** A counterparty's contracts, only within the organization. */
+    List<Contracts> findByCounterparty_IdAndOrganization_Id(UUID counterpartyId, UUID organizationId);
+
     /**
      * Finds a contract by ID, scoped to the given organization. Used to
      * prevent cross-tenant access to contracts by ID.

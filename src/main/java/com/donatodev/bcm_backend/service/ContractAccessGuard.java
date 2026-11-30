@@ -53,6 +53,25 @@ public class ContractAccessGuard {
      * assigned to the given contract. Fails closed: no authenticated user, no
      * organization or no such user in it is refused too, never waved through.
      */
+    /**
+     * The contracts the caller may reach, as a scope: {@code null} for an admin
+     * (the whole organization), the caller's manager id for a responsabile.
+     * A responsabile without a manager profile gets a scope no contract has.
+     */
+    public UUID managerScope() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
+            throw new AccessDeniedException("non autenticato");
+        }
+        UUID orgId = TenantContext.require();
+        Users user = usersRepository.findByUsernameAndOrganizationId(auth.getName(), orgId)
+                .orElseThrow(() -> new AccessDeniedException("utente non trovato nell'organizzazione"));
+        if (!"MANAGER".equals(user.getRole().getRole())) {
+            return null;
+        }
+        return user.getManager() != null ? user.getManager().getId() : new UUID(0L, 0L);
+    }
+
     public void checkManagerCanAccess(Contracts contract) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {

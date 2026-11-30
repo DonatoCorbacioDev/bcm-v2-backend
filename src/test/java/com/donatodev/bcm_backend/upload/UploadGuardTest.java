@@ -34,7 +34,9 @@ class UploadGuardTest {
     private static final Map<String, String> UPLOAD_SERVICES = Map.of(
             "ContractDocumentService.java", "uploadChecks.pdf(file)",
             "ElectronicInvoiceService.java", "uploadChecks.fatturaPa(file)",
-            "ContractImportService.java", "uploadChecks.xlsx(file)");
+            "ContractImportService.java", "uploadChecks.xlsx(file)",
+            // Many invoices at once: the batch (and its ZIPs) checked, then each invoice's content.
+            "InvoiceBatchService.java", "uploadChecks.invoiceBatch(files)");
 
     @Test
     @DisplayName("no class outside upload/ reads the content of an uploaded file")

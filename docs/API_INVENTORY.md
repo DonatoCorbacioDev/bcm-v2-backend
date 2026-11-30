@@ -9,7 +9,7 @@ and the code disagree: don't edit it by hand, regenerate it with
 listed with its reason in `FunctionLevelAuthorizationTest` (OWASP API5). The full
 OpenAPI schema is served at `/api/v1/api-docs` outside production.
 
-142 endpoints.
+143 endpoints.
 
 | Path | Method | Access | Handler |
 |---|---|---|---|
@@ -116,6 +116,7 @@ OpenAPI schema is served at `/api/v1/api-docs` outside production.
 | `/forecast` | GET | `hasAnyRole('ADMIN','MANAGER')` | `MlProxyController.getForecast` |
 | `/home/attention` | GET | `hasAnyRole('ADMIN', 'MANAGER')` | `HomeController.getAttention` |
 | `/internal/organizations/{id}/tier` | PUT | no role | `InternalOrganizationController.changeTier` |
+| `/invoices/batch` | POST | `hasAnyRole('ADMIN','MANAGER')` | `InvoiceBatchController.upload` |
 | `/managers/{id}` | DELETE | `hasRole('ADMIN')` | `ManagerController.deleteManager` |
 | `/managers/{id}` | GET | `hasRole('ADMIN')` | `ManagerController.getManagerById` |
 | `/managers/{id}` | PATCH | `hasRole('ADMIN')` | `ManagerController.patchManager` |

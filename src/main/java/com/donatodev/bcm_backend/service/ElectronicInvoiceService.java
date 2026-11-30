@@ -84,8 +84,25 @@ public class ElectronicInvoiceService {
         contractAccessGuard.checkManagerCanAccess(contract);
 
         byte[] bytes = uploadChecks.fatturaPa(file);
-        FatturaPaInvoiceData parsed = fatturaPaXmlParserService.parse(bytes);
+        return store(contract, file.getOriginalFilename(), bytes, fatturaPaXmlParserService.parse(bytes));
+    }
 
+    /**
+     * Stores one invoice of a batch in the contract chosen for it: the XML is
+     * already checked (UploadChecks.fatturaPaContent) and parsed. The same
+     * scope, duplicate, quota and matching rules as a single upload.
+     */
+    @Transactional(rollbackFor = IOException.class, isolation = Isolation.READ_COMMITTED)
+    public ElectronicInvoiceDTO storeCheckedInvoice(UUID contractId, String fileName, byte[] xml,
+            FatturaPaInvoiceData parsed) throws IOException {
+        Contracts contract = contractAccessGuard.getContractInScope(contractId);
+        contractAccessGuard.checkManagerCanAccess(contract);
+        return store(contract, fileName, xml, parsed);
+    }
+
+    private ElectronicInvoiceDTO store(Contracts contract, String fileName, byte[] bytes, FatturaPaInvoiceData parsed)
+            throws IOException {
+        UUID contractId = contract.getId();
         UUID orgId = TenantContext.require();
 
         if (invoiceRepository.existsByOrgIdAndSupplierVatNumberAndInvoiceNumberAndDocumentType(
@@ -103,7 +120,7 @@ public class ElectronicInvoiceService {
         ElectronicInvoice invoice = ElectronicInvoice.builder()
                 .contract(contract)
                 .storagePath(storagePath)
-                .fileName(SafeFileName.of(withoutSignedExtension(file.getOriginalFilename()), ".xml", "fattura.xml"))
+                .fileName(SafeFileName.of(withoutSignedExtension(fileName), ".xml", "fattura.xml"))
                 .fileSize((long) bytes.length)
                 .contentType(XML_CONTENT_TYPE)
                 .orgId(orgId)
@@ -129,7 +146,9 @@ public class ElectronicInvoiceService {
             invoice = invoiceRepository.save(invoice);
         } catch (RuntimeException e) {
             String safeMessage = e.getMessage() == null ? null : e.getMessage().replaceAll(CRLF_REGEX, "_");
-            logger.warn("Invoice match suggestion failed for invoice {}: {}", invoice.getId(), safeMessage);
+            // The invoice carries the uploaded file's name: its id is cleaned like the message (CRLF_INJECTION_LOGS).
+            String safeId = String.valueOf(invoice.getId()).replaceAll(CRLF_REGEX, "_");
+            logger.warn("Invoice match suggestion failed for invoice {}: {}", safeId, safeMessage);
         }
 
         fillCounterpartyAddress(contract.getCounterparty(), parsed);

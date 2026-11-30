@@ -142,15 +142,140 @@ public class UploadChecks {
         String name = file == null ? null : file.getOriginalFilename();
         boolean signed = name != null && name.toLowerCase(Locale.ROOT).endsWith(SIGNED_EXTENSION);
         byte[] bytes = common(file, MAX_XML_BYTES, "5 MB", signed ? SIGNED_EXTENSION : ".xml", NOT_AN_INVOICE);
+        return fatturaPaContent(name, bytes);
+    }
+
+    /**
+     * The XML of one invoice whose size is already bounded (an upload, or a
+     * file out of a batch): taken out of its signature when the name says
+     * ".p7m", checked to be XML, and through the antivirus (the signed file
+     * too).
+     */
+    public byte[] fatturaPaContent(String name, byte[] bytes) {
+        boolean signed = name != null && name.toLowerCase(Locale.ROOT).endsWith(SIGNED_EXTENSION);
+        byte[] xml = bytes;
         if (signed) {
             scan(bytes, "p7m");
-            bytes = SignedInvoices.unwrap(bytes, (int) MAX_XML_BYTES);
+            xml = SignedInvoices.unwrap(bytes, (int) MAX_XML_BYTES);
         }
-        if (!looksLikeXml(bytes)) {
+        if (!looksLikeXml(xml)) {
             throw new IllegalArgumentException(NOT_AN_INVOICE);
         }
-        scan(bytes, "xml");
-        return bytes;
+        scan(xml, "xml");
+        return xml;
+    }
+
+    /** One invoice of a batch, a file or a ZIP entry: its name (no folders) and bytes, size bounded. */
+    public record BatchFile(String name, byte[] bytes) {}
+
+    /** A batch: at most this many invoices, so one request stays a few seconds. */
+    public static final int MAX_BATCH_INVOICES = 100;
+    /** A ZIP: the request limit of the application (spring.servlet.multipart: 10 MB). */
+    public static final long MAX_BATCH_ZIP_BYTES = 10L * 1024 * 1024;
+    /** Entries read in a ZIP, metadata and folders included: a ZIP of a million tiny files is refused. */
+    static final int MAX_BATCH_ZIP_ENTRIES = 300;
+    /** Bytes ever decompressed from one batch: a ZIP bomb stops here. */
+    static final long MAX_BATCH_EXPANDED_BYTES = 50L * 1024 * 1024;
+    private static final String NOT_A_BATCH =
+            "Carica file .zip, .xml o .p7m: le fatture FatturaPA, anche firmate, o lo ZIP del cassetto fiscale";
+    private static final String TOO_MANY_INVOICES =
+            "Troppe fatture in una volta: al massimo " + MAX_BATCH_INVOICES + ". Dividile in più caricamenti";
+    private static final String BAD_ZIP = "Lo ZIP non è leggibile";
+    private static final java.util.regex.Pattern SDI_METADATA =
+            java.util.regex.Pattern.compile("(?i).*_MT_[0-9]+\\.xml$");
+
+    /**
+     * The invoices of a batch: .xml and .p7m files as they are, and those
+     * inside .zip files (as the Cassetto fiscale gives them). In a ZIP only
+     * .xml and .p7m are taken: folders, other files, ZIPs inside the ZIP and
+     * the SdI's metadata files ("..._MT_001.xml") are left out. Each ZIP goes
+     * through the antivirus; each invoice will too, in
+     * {@link #fatturaPaContent}.
+     *
+     * @throws IllegalArgumentException with the user's words, when a file is
+     *         of another kind, too large, too many, or a broken ZIP
+     */
+    public java.util.List<BatchFile> invoiceBatch(java.util.List<MultipartFile> files) throws IOException {
+        if (files == null || files.isEmpty()) {
+            throw new IllegalArgumentException("Nessun file da caricare");
+        }
+        java.util.List<BatchFile> batch = new java.util.ArrayList<>();
+        long[] expanded = {0};
+        for (MultipartFile file : files) {
+            String name = file == null ? null : file.getOriginalFilename();
+            String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".zip")) {
+                byte[] zip = common(file, MAX_BATCH_ZIP_BYTES, "10 MB", ".zip", NOT_A_BATCH);
+                if (!startsWith(zip, ZIP_MAGIC)) {
+                    throw new IllegalArgumentException(BAD_ZIP);
+                }
+                scan(zip, "zip");
+                expandInvoices(zip, batch, expanded);
+            } else if (lower.endsWith(".xml") || lower.endsWith(SIGNED_EXTENSION)) {
+                byte[] bytes = common(file, MAX_XML_BYTES, "5 MB", lower.endsWith(".xml") ? ".xml" : SIGNED_EXTENSION,
+                        NOT_A_BATCH);
+                batch.add(new BatchFile(baseName(name), bytes));
+            } else {
+                throw new IllegalArgumentException(NOT_A_BATCH);
+            }
+            if (batch.size() > MAX_BATCH_INVOICES) {
+                throw new IllegalArgumentException(TOO_MANY_INVOICES);
+            }
+        }
+        if (batch.isEmpty()) {
+            throw new IllegalArgumentException("Nessuna fattura trovata: servono file .xml o .p7m, anche dentro lo ZIP");
+        }
+        return batch;
+    }
+
+    private static void expandInvoices(byte[] zip, java.util.List<BatchFile> batch, long[] expanded) {
+        byte[] buffer = new byte[8192];
+        int entries = 0;
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+            for (java.util.zip.ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                if (++entries > MAX_BATCH_ZIP_ENTRIES) {
+                    throw new IllegalArgumentException(TOO_MANY_INVOICES);
+                }
+                String name = baseName(entry.getName());
+                String lower = name.toLowerCase(Locale.ROOT);
+                boolean invoice = lower.endsWith(".xml") || lower.endsWith(SIGNED_EXTENSION);
+                if (entry.isDirectory() || !invoice || SDI_METADATA.matcher(name).matches()) {
+                    continue;
+                }
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                for (int read = in.read(buffer); read > 0; read = in.read(buffer)) {
+                    expanded[0] += read;
+                    if (expanded[0] > MAX_BATCH_EXPANDED_BYTES) {
+                        throw new IllegalArgumentException("Lo ZIP è troppo grande una volta aperto");
+                    }
+                    if (out.size() + read > MAX_XML_BYTES) {
+                        throw new IllegalArgumentException("Una fattura nello ZIP supera il limite di 5 MB: " + name);
+                    }
+                    out.write(buffer, 0, read);
+                }
+                if (out.size() > 0) {
+                    batch.add(new BatchFile(name, out.toByteArray()));
+                }
+                if (batch.size() > MAX_BATCH_INVOICES) {
+                    throw new IllegalArgumentException(TOO_MANY_INVOICES);
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalArgumentException(BAD_ZIP, e);
+        }
+        // A truncated ZIP reads as an empty one: say it is broken, not "no invoice".
+        if (entries == 0) {
+            throw new IllegalArgumentException(BAD_ZIP);
+        }
+    }
+
+    /** "cartella/IT0123_00001.xml" is "IT0123_00001.xml": folders in a ZIP mean nothing here. */
+    private static String baseName(String path) {
+        if (path == null) {
+            return "";
+        }
+        int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+        return path.substring(slash + 1);
     }
 
     /** The extension of a signed invoice: "fattura.xml.p7m". */
