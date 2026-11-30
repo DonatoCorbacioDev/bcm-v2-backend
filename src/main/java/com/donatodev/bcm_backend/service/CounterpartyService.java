@@ -12,6 +12,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import com.donatodev.bcm_backend.util.AuthenticatedUserUtils;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import com.donatodev.bcm_backend.entity.Counterparty;
 import com.donatodev.bcm_backend.entity.CounterpartyType;
 import com.donatodev.bcm_backend.entity.Organization;
 import com.donatodev.bcm_backend.exception.CounterpartyNotFoundException;
+import com.donatodev.bcm_backend.exception.DuplicateCounterpartyException;
 import com.donatodev.bcm_backend.exception.StaleDataException;
 import com.donatodev.bcm_backend.mapper.CounterpartyMapper;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
@@ -32,6 +34,7 @@ import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
 import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.util.IbanValidator;
+import com.donatodev.bcm_backend.validation.VatNumbers;
 
 /**
  * Service class responsible for business logic related to counterparties.
@@ -41,6 +44,9 @@ import com.donatodev.bcm_backend.util.IbanValidator;
  */
 @Service
 public class CounterpartyService {
+
+    /** An Italian VAT number written with its country prefix: "IT" and 11 digits. */
+    private static final Pattern ITALIAN_WITH_PREFIX = Pattern.compile("^IT[0-9]{11}$");
 
     private static final String COUNTERPARTY_ID_PREFIX = "ID controparte ";
     private static final String NOT_FOUND_SUFFIX = " non trovata";
@@ -164,10 +170,11 @@ public class CounterpartyService {
 
     @Transactional
     public CounterpartyDTO createCounterparty(CounterpartyDTO dto) {
+        UUID orgId = TenantContext.require();
+        refuseDuplicateVatNumber(dto.vatNumber(), orgId, null);
         Counterparty counterparty = counterpartyMapper.toEntity(dto);
         // Creation must never merge an existing row selected by a client-supplied ID.
         counterparty.setId(null);
-        UUID orgId = TenantContext.require();
         Organization org = new Organization();
         org.setId(orgId);
         counterparty.setOrganization(org);
@@ -181,6 +188,7 @@ public class CounterpartyService {
                 .orElseThrow(() -> new CounterpartyNotFoundException(COUNTERPARTY_ID_PREFIX + id + NOT_FOUND_SUFFIX));
         // Made from the version the user had open: refused if someone changed it since.
         StaleDataException.check(dto.version(), counterparty.getVersion());
+        refuseDuplicateVatNumber(dto.vatNumber(), TenantContext.require(), id);
 
         counterparty.setName(dto.name());
         counterparty.setType(dto.type());
@@ -241,6 +249,34 @@ public class CounterpartyService {
         Counterparty counterparty = findCounterpartyInScope(id)
                 .orElseThrow(() -> new CounterpartyNotFoundException(COUNTERPARTY_ID_PREFIX + id + NOT_FOUND_SUFFIX));
         counterpartiesRepository.delete(counterparty);
+    }
+
+    /**
+     * Refuses a VAT number that another counterparty of the organization
+     * already has ({@code self} excluded, for an update). The VAT number
+     * identifies the company and supplier invoices are matched to it: two
+     * cards with the same one would split its contracts and make the match
+     * ambiguous. Spaces, case and the Italian "IT" prefix do not make a
+     * different number. A blank VAT number is never a duplicate.
+     */
+    private void refuseDuplicateVatNumber(String vatNumber, UUID orgId, UUID self) {
+        String key = vatKey(vatNumber);
+        if (key == null) return;
+        counterpartiesRepository.findAllByOrganizationId(orgId).stream()
+                .filter(other -> !other.getId().equals(self))
+                .filter(other -> key.equals(vatKey(other.getVatNumber())))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new DuplicateCounterpartyException(
+                            "Esiste già «" + other.getName() + "» con questa partita IVA.");
+                });
+    }
+
+    /** The VAT number as compared: no spaces, upper case, "IT" dropped from an Italian one. */
+    static String vatKey(String vatNumber) {
+        String normalized = VatNumbers.normalize(vatNumber);
+        if (normalized == null || normalized.isEmpty()) return null;
+        return ITALIAN_WITH_PREFIX.matcher(normalized).matches() ? normalized.substring(2) : normalized;
     }
 
     /**

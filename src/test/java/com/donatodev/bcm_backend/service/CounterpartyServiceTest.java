@@ -47,6 +47,7 @@ import com.donatodev.bcm_backend.dto.CounterpartyInvoicingSummaryDTO;
 import com.donatodev.bcm_backend.dto.VerifyCounterpartyIbanRequest;
 import com.donatodev.bcm_backend.entity.Counterparty;
 import com.donatodev.bcm_backend.entity.CounterpartyType;
+import com.donatodev.bcm_backend.exception.DuplicateCounterpartyException;
 import com.donatodev.bcm_backend.exception.CounterpartyNotFoundException;
 import com.donatodev.bcm_backend.mapper.CounterpartyMapper;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
@@ -467,6 +468,78 @@ class CounterpartyServiceTest {
 
             UUID id999 = uid(999);
             assertThrows(CounterpartyNotFoundException.class, () -> service.getInvoicingSummary(id999));
+        }
+    }
+
+    @Nested
+    @DisplayName("Unit Test: one VAT number, one counterparty")
+    @SuppressWarnings("unused")
+    class DuplicateVatNumber {
+
+        private CounterpartyDTO withVat(UUID id, String name, String vat) {
+            return new CounterpartyDTO(id, name, CounterpartyType.SUPPLIER, vat, null, null, null, null, null, null, null, null);
+        }
+
+        @Test
+        @DisplayName("refuses a new counterparty with the VAT number of another, whatever the spaces, case or IT prefix")
+        void shouldRefuseANewDuplicate() {
+            Counterparty ferri = Counterparty.builder().id(uid(7)).name("Ferri & Associati S.r.l.").vatNumber("01234567890").build();
+            when(repository.findAllByOrganizationId(TENANT)).thenReturn(List.of(ferri));
+
+            DuplicateCounterpartyException ex = assertThrows(DuplicateCounterpartyException.class,
+                    () -> service.createCounterparty(withVat(null, "Ferri srl", "it 0123 4567 890")));
+
+            assertEquals("Esiste già «Ferri & Associati S.r.l.» con questa partita IVA.", ex.getMessage());
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("lets a counterparty keep its own VAT number on update")
+        void shouldAcceptItsOwnVatNumber() {
+            Counterparty ferri = Counterparty.builder().id(uid(7)).name("Ferri").type(CounterpartyType.SUPPLIER).vatNumber("IT01234567890").build();
+            when(repository.findByIdAndOrganizationId(uid(7), TENANT)).thenReturn(Optional.of(ferri));
+            when(repository.findAllByOrganizationId(TENANT)).thenReturn(List.of(ferri));
+            when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            service.updateCounterparty(uid(7), withVat(uid(7), "Ferri & Associati", "01234567890"));
+
+            assertEquals("Ferri & Associati", ferri.getName());
+        }
+
+        @Test
+        @DisplayName("refuses an update that takes the VAT number of another counterparty")
+        void shouldRefuseAnUpdateToAnotherOnesVat() {
+            Counterparty ferri = Counterparty.builder().id(uid(7)).name("Ferri").vatNumber("IT01234567890").build();
+            Counterparty rossi = Counterparty.builder().id(uid(8)).name("Rossi").type(CounterpartyType.SUPPLIER).build();
+            when(repository.findByIdAndOrganizationId(uid(8), TENANT)).thenReturn(Optional.of(rossi));
+            when(repository.findAllByOrganizationId(TENANT)).thenReturn(List.of(ferri, rossi));
+
+            assertThrows(DuplicateCounterpartyException.class,
+                    () -> service.updateCounterparty(uid(8), withVat(uid(8), "Rossi", "IT01234567890")));
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("never checks a counterparty without a VAT number")
+        void shouldNotCheckABlankVat() {
+            Counterparty entity = Counterparty.builder().name("Senza IVA").build();
+            CounterpartyDTO dto = withVat(null, "Senza IVA", "  ");
+            when(mapper.toEntity(dto)).thenReturn(entity);
+            when(repository.save(entity)).thenReturn(entity);
+
+            service.createCounterparty(dto);
+
+            verify(repository, never()).findAllByOrganizationId(any());
+        }
+
+        @Test
+        @DisplayName("compares Italian numbers without their prefix, foreign ones as written")
+        void shouldBuildTheComparisonKey() {
+            assertEquals("01234567890", CounterpartyService.vatKey("IT01234567890"));
+            assertEquals("01234567890", CounterpartyService.vatKey("01234567890"));
+            assertEquals("DE123456789", CounterpartyService.vatKey("de 123456789"));
+            assertNull(CounterpartyService.vatKey(" "));
+            assertNull(CounterpartyService.vatKey(null));
         }
     }
 

@@ -315,6 +315,16 @@ class GlobalExceptionHandlerTest {
         }
 
         @Test
+        @DisplayName("Should return 409 with its message for a counterparty with another one's VAT number")
+        void shouldReturn409ForDuplicateCounterparty() {
+            ResponseEntity<ApiErrorResponse> response = handler.handleDuplicateCounterparty(
+                    new DuplicateCounterpartyException("Esiste già «Ferri» con questa partita IVA."));
+
+            assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+            assertEquals("Esiste già «Ferri» con questa partita IVA.", response.getBody().message());
+        }
+
+        @Test
         @DisplayName("Should return 422 with its message for a file refused as dangerous")
         void shouldReturn422ForUnsafeFile() {
             ResponseEntity<ApiErrorResponse> response =

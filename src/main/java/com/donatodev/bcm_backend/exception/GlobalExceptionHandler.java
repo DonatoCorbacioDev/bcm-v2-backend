@@ -228,6 +228,15 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Handles a counterparty that would share its VAT number with another one
+     * of the same organization.
+     */
+    @ExceptionHandler(DuplicateCounterpartyException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateCounterparty(DuplicateCounterpartyException ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    /**
      * Handles cases where an invoice's supplier IBAN doesn't match the one
      * already verified for that counterparty.
      */
