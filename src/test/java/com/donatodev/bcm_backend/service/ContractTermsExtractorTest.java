@@ -125,6 +125,61 @@ class ContractTermsExtractorTest {
     }
 
     @Test
+    @DisplayName("\"60 (sessanta) giorni\": the digits with the word in brackets, as real contracts write it")
+    void digitsThenWordInBrackets() {
+        Term notice = only(extractor.extract(
+                "Il contratto si rinnova tacitamente salvo disdetta almeno 60 (sessanta) giorni prima della scadenza."),
+                Field.NOTICE_DAYS);
+        assertThat(notice.value()).isEqualTo("60");
+
+        Term months = only(extractor.extract("Salvo disdetta almeno 6 (sei) mesi prima del termine."), Field.NOTICE_DAYS);
+        assertThat(months.value()).isEqualTo("180");
+        assertThat(months.asWritten()).isEqualTo("6 mesi");
+    }
+
+    @Test
+    @DisplayName("The notice to change prices or to leave early is not the notice that stops a renewal")
+    void otherNoticesAreNotTheCancellationNotice() {
+        List<Term> terms = extractor.extract("""
+                Il contratto si rinnova tacitamente salvo disdetta inviata almeno 90 giorni prima della scadenza.
+                In occasione di ciascun rinnovo il Fornitore può variare i corrispettivi con preavviso di 200 giorni.
+                Il Cliente può recedere dal rinnovo in ogni momento con preavviso di 30 giorni.""");
+
+        assertThat(only(terms, Field.NOTICE_DAYS).value()).isEqualTo("90");
+    }
+
+    @Test
+    @DisplayName("A notice read where the cancellation is named wins over one read near a renewal")
+    void cancellationSentenceWins() {
+        List<Term> terms = extractor.extract("""
+                Il contratto si rinnova tacitamente per un anno, con preavviso di 15 giorni sulla data di attivazione.
+                La disdetta va inviata a mezzo PEC almeno 45 giorni prima della scadenza.""");
+
+        assertThat(only(terms, Field.NOTICE_DAYS).value()).isEqualTo("45");
+    }
+
+    @Test
+    @DisplayName("A notice past the 400th character of a long clause is read; the sentence shown is still cut")
+    void noticeInALongSentence() {
+        String filler = "parola ".repeat(80);
+        Term notice = only(extractor.extract("Il contratto si rinnova tacitamente " + filler
+                + "salvo disdetta da inviarsi con un preavviso di almeno 120 giorni."), Field.NOTICE_DAYS);
+
+        assertThat(notice.value()).isEqualTo("120");
+        assertThat(notice.sentence()).endsWith("…").hasSizeLessThanOrEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("Two different cancellation notices still propose nothing")
+    void disagreeingCancellationNotices() {
+        List<Term> terms = extractor.extract("""
+                Servizio A: salvo disdetta almeno 30 giorni prima della scadenza.
+                Servizio B: salvo disdetta almeno 60 giorni prima della scadenza.""");
+
+        assertThat(only(terms, Field.NOTICE_DAYS)).isNull();
+    }
+
+    @Test
     @DisplayName("Dropping two impossible dates keeps the other values read from the text")
     void startAfterEndKeepsOtherTerms() {
         List<Term> terms = extractor.extract(

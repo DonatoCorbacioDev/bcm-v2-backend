@@ -36,7 +36,10 @@ import com.donatodev.bcm_backend.dto.ContractTermsDTO.Term;
 public class ContractTermsExtractor {
 
     private static final int DAYS_PER_MONTH = 30;
+    /** A sentence shown to the user is cut here; it is read up to MAX_READ_CHARS. */
     private static final int MAX_SENTENCE_CHARS = 400;
+    /** Real general terms run clauses into one long sentence: the notice is often past the 400th character. */
+    private static final int MAX_READ_CHARS = 2000;
     /** PDF text often spaces words with U+00A0, which \s does not match. */
     private static final char NO_BREAK_SPACE = '\u00A0';
 
@@ -50,9 +53,13 @@ public class ContractTermsExtractor {
             Map.entry("sessanta", 60), Map.entry("novanta", 90), Map.entry("centoventi", 120),
             Map.entry("centottanta", 180));
 
-    /** A number in digits or words, optionally repeated in digits: "sessanta (60)". */
+    /**
+     * A number in digits or words, optionally repeated in brackets: "sessanta (60)",
+     * or "60 (sessanta)" as real contracts mostly write it (the word in brackets
+     * adds nothing to the digits).
+     */
     private static final String NUMBER = "(\\d{1,3}|" + String.join("|", NUMBER_WORDS.keySet().stream()
-            .sorted((a, b) -> b.length() - a.length()).toList()) + ")(?:\\s?\\((\\d{1,3})\\))?";
+            .sorted((a, b) -> b.length() - a.length()).toList()) + ")(?:\\s?\\((\\d{1,3})\\)|\\s?\\(\\p{L}+\\))?";
 
     private static final Rule NOT_RENEWING = Rule.of(
             // "non" up to four plain words before the renewal: "non si rinnova",
@@ -139,6 +146,16 @@ public class ContractTermsExtractor {
             "durata|validità|efficacia|vigore|contratto\\sha|incarico\\sha", Pattern.CANON_EQ);
 
     private static final Pattern NOTICE_CONTEXT = Pattern.compile("disdett|disdir|rinnov|prorog");
+    /** A sentence that names the cancellation itself: its notice wins over one read near a renewal. */
+    private static final Pattern CANCELLATION = Pattern.compile("disdett|disdir");
+    /**
+     * Notices that do not stop a renewal: the supplier's notice to change prices
+     * or terms, and leaving the contract early. Read only when the same sentence
+     * also speaks of the cancellation.
+     */
+    private static final Pattern OTHER_NOTICE = Pattern.compile(
+            "prezz|corrispettiv|condizioni\\seconomiche|tariff|variazion|modific"
+            + "|in\\s(?:qualsiasi|ogni)\\smomento|anticipat");
     private static final Pattern RENEWAL_CONTEXT = Pattern.compile("rinnov|prorog");
 
     /** Splits where a sentence ends and the next starts; blank lines (clause breaks) always split. */
@@ -154,16 +171,24 @@ public class ContractTermsExtractor {
         for (Field field : Field.values()) {
             found.put(field, new Candidates());
         }
+        Candidates cancellationNotice = new Candidates();
         for (String sentence : sentences(text)) {
             String lower = sentence.toLowerCase(Locale.ITALIAN);
             readRenewal(sentence, lower, found.get(Field.AUTO_RENEW));
             if (NOTICE_CONTEXT.matcher(lower).find()) {
-                readNotice(sentence, lower, found.get(Field.NOTICE_DAYS));
+                boolean cancellation = CANCELLATION.matcher(lower).find();
+                if (cancellation || !OTHER_NOTICE.matcher(lower).find()) {
+                    readNotice(sentence, lower, cancellation ? cancellationNotice : found.get(Field.NOTICE_DAYS));
+                }
             }
             if (RENEWAL_CONTEXT.matcher(lower).find()) {
                 readRenewalLength(sentence, lower, found.get(Field.RENEWAL_MONTHS));
             }
             readDates(sentence, lower, found.get(Field.START_DATE), found.get(Field.END_DATE));
+        }
+        if (!cancellationNotice.isEmpty()) {
+            // Notices read in sentences about the cancellation win; disagreeing ones still propose nothing.
+            found.put(Field.NOTICE_DAYS, cancellationNotice);
         }
         List<Term> terms = new ArrayList<>();
         found.forEach((field, candidates) -> candidates.single(field).ifPresent(terms::add));
@@ -176,8 +201,7 @@ public class ContractTermsExtractor {
             String flat = WHITESPACE.matcher(block).replaceAll(" ").trim();
             for (String sentence : SENTENCE_END.split(flat)) {
                 if (!sentence.isBlank()) {
-                    result.add(sentence.length() > MAX_SENTENCE_CHARS
-                            ? sentence.substring(0, MAX_SENTENCE_CHARS) + "…" : sentence);
+                    result.add(sentence.length() > MAX_READ_CHARS ? sentence.substring(0, MAX_READ_CHARS) : sentence);
                 }
             }
         }
@@ -197,6 +221,8 @@ public class ContractTermsExtractor {
     }
 
     private static void readNotice(String sentence, String lower, Candidates out) {
+        // "entro 90 giorni dalla scadenza" is not read: literally "within 90 days of
+        // the end", it may mean before or after it (corpus case ho-04).
         for (Pattern pattern : List.of(NOTICE_AFTER_KEYWORD, NOTICE_BEFORE_DEADLINE)) {
             Matcher m = pattern.matcher(lower);
             while (m.find()) {
@@ -370,7 +396,13 @@ public class ContractTermsExtractor {
         private final List<Term> seen = new ArrayList<>();
 
         void add(String value, String asWritten, String sentence) {
-            seen.add(new Term(null, value, asWritten, sentence));
+            String shown = sentence.length() > MAX_SENTENCE_CHARS
+                    ? sentence.substring(0, MAX_SENTENCE_CHARS) + "…" : sentence;
+            seen.add(new Term(null, value, asWritten, shown));
+        }
+
+        boolean isEmpty() {
+            return seen.isEmpty();
         }
 
         java.util.Optional<Term> single(Field field) {
