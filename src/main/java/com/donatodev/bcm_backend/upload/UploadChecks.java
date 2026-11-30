@@ -132,15 +132,30 @@ public class UploadChecks {
         }
     }
 
-    /** A FatturaPA invoice: an XML file (the schema is checked by its parser). Returns its bytes. */
+    /**
+     * A FatturaPA invoice: an XML file, or the same XML signed (".xml.p7m", as
+     * invoices often arrive from the SdI or an accountant). Returns the XML's
+     * bytes; the schema is checked by its parser. Both the signed file and the
+     * XML taken out of it go through the antivirus.
+     */
     public byte[] fatturaPa(MultipartFile file) throws IOException {
-        byte[] bytes = common(file, MAX_XML_BYTES, "5 MB", ".xml", "Sono supportati solo file XML");
+        String name = file == null ? null : file.getOriginalFilename();
+        boolean signed = name != null && name.toLowerCase(Locale.ROOT).endsWith(SIGNED_EXTENSION);
+        byte[] bytes = common(file, MAX_XML_BYTES, "5 MB", signed ? SIGNED_EXTENSION : ".xml", NOT_AN_INVOICE);
+        if (signed) {
+            scan(bytes, "p7m");
+            bytes = SignedInvoices.unwrap(bytes, (int) MAX_XML_BYTES);
+        }
         if (!looksLikeXml(bytes)) {
-            throw new IllegalArgumentException("Sono supportati solo file XML");
+            throw new IllegalArgumentException(NOT_AN_INVOICE);
         }
         scan(bytes, "xml");
         return bytes;
     }
+
+    /** The extension of a signed invoice: "fattura.xml.p7m". */
+    public static final String SIGNED_EXTENSION = ".p7m";
+    private static final String NOT_AN_INVOICE = "Sono supportati solo file XML FatturaPA, anche firmati (.p7m)";
 
     /** A contract import spreadsheet: an .xlsx archive (opened as .xlsx only by the import). Returns its bytes. */
     public byte[] xlsx(MultipartFile file) throws IOException {

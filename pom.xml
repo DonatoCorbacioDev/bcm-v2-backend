@@ -225,6 +225,13 @@
             <version>3.0.8</version>
         </dependency>
 
+        <!-- Reads signed FatturaPA invoices (.xml.p7m, CAdES): the XML inside the PKCS#7 envelope. -->
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+            <version>1.84</version>
+        </dependency>
+
         <!-- Line-level diff for document version comparison (redlining) -->
         <dependency>
             <groupId>io.github.java-diff-utils</groupId>

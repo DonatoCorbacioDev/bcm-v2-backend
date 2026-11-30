@@ -40,6 +40,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
+
+import com.donatodev.bcm_backend.support.SignedXml;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.donatodev.bcm_backend.exception.MalwareScanUnavailableException;
@@ -403,6 +405,8 @@ class UploadChecksTest {
     @Nested
     class FatturaPa {
 
+        private static final String NOT_AN_INVOICE = "Sono supportati solo file XML FatturaPA, anche firmati (.p7m)";
+
         @ParameterizedTest
         @ValueSource(strings = {"<?xml version=\"1.0\"?><p:FatturaElettronica/>", "  \r\n\t<FatturaElettronica/>",
                 "﻿<?xml version=\"1.0\"?><x/>"})
@@ -416,7 +420,7 @@ class UploadChecksTest {
         @ValueSource(strings = {"not xml", "{\"json\":true}", "   ", "%PDF-1.4"})
         void contentThatIsNotXmlIsRefused(String content) {
             assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", content.getBytes(StandardCharsets.UTF_8))))
-                    .hasMessage("Sono supportati solo file XML");
+                    .hasMessage(NOT_AN_INVOICE);
             verifyNoInteractions(scanner);
         }
 
@@ -424,14 +428,39 @@ class UploadChecksTest {
         void xmlStartingTooFarIntoTheFileIsRefused() {
             byte[] late = (" ".repeat(1024) + "<x/>").getBytes(StandardCharsets.UTF_8);
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", late))).hasMessage("Sono supportati solo file XML");
+            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", late))).hasMessage(NOT_AN_INVOICE);
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"fattura.txt", "fattura.xml.p7m", "fattura.html", "fattura.svg"})
+        @ValueSource(strings = {"fattura.txt", "fattura.html", "fattura.svg", "fattura.p7s"})
         void anotherExtensionIsRefused(String name) {
             assertThatThrownBy(() -> checks.fatturaPa(file(name, "<x/>".getBytes(StandardCharsets.UTF_8))))
-                    .hasMessage("Sono supportati solo file XML");
+                    .hasMessage(NOT_AN_INVOICE);
+        }
+
+        /** A signed invoice (.xml.p7m) gives the XML inside, and both go through the antivirus. */
+        @Test
+        void signedInvoicePasses() throws Exception {
+            byte[] xml = "<?xml version=\"1.0\"?><p:FatturaElettronica/>".getBytes(StandardCharsets.UTF_8);
+            byte[] p7m = SignedXml.p7m(xml, true);
+
+            assertThat(checks.fatturaPa(file("IT01234567890_00001.XML.P7M", p7m))).isEqualTo(xml);
+            verify(scanner).scan(p7m);
+            verify(scanner).scan(xml);
+        }
+
+        @Test
+        void signedFileWithoutXmlInsideIsRefused() throws Exception {
+            byte[] p7m = SignedXml.p7m("%PDF-1.4".getBytes(StandardCharsets.UTF_8), true);
+
+            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml.p7m", p7m))).hasMessage(NOT_AN_INVOICE);
+        }
+
+        @Test
+        void unreadableSignedFileIsRefused() {
+            byte[] fake = "non firmato".getBytes(StandardCharsets.UTF_8);
+
+            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml.p7m", fake))).hasMessage(SignedInvoices.UNREADABLE);
         }
 
         @Test

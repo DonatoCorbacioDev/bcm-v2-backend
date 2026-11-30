@@ -103,7 +103,7 @@ public class ElectronicInvoiceService {
         ElectronicInvoice invoice = ElectronicInvoice.builder()
                 .contract(contract)
                 .storagePath(storagePath)
-                .fileName(SafeFileName.of(file.getOriginalFilename(), ".xml", "fattura.xml"))
+                .fileName(SafeFileName.of(withoutSignedExtension(file.getOriginalFilename()), ".xml", "fattura.xml"))
                 .fileSize((long) bytes.length)
                 .contentType(XML_CONTENT_TYPE)
                 .orgId(orgId)
@@ -366,5 +366,15 @@ public class ElectronicInvoiceService {
                         item.getTotalPrice(),
                         item.getVatRate()))
                 .toList();
+    }
+
+    /** "IT0123_00001.xml.p7m" is stored as the XML inside it: "IT0123_00001.xml". */
+    static String withoutSignedExtension(String name) {
+        if (name == null) {
+            return null;
+        }
+        return name.toLowerCase(java.util.Locale.ROOT).endsWith(UploadChecks.SIGNED_EXTENSION)
+                ? name.substring(0, name.length() - UploadChecks.SIGNED_EXTENSION.length())
+                : name;
     }
 }
