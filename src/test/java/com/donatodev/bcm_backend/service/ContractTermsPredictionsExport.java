@@ -98,6 +98,65 @@ class ContractTermsPredictionsExport {
         Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
     }
 
+    /**
+     * The same, on whole documents: every {@code <id>.json} of a folder (a JSON
+     * array of page texts, as the research notebooks write them) is read as
+     * one text, pages joined by a line break. The documents stay where they
+     * are (the research keeps them off Git); only the output file is written:
+     * {@code mvn test -Dtest=ContractTermsPredictionsExport
+     * -Dcontract.terms.documents=<folder> -Dcontract.terms.export.documents=<file.json>}.
+     */
+    @Test
+    @DisplayName("writes the rules' proposals for every document of a folder, on demand only")
+    void exportDocuments() throws IOException {
+        String folder = System.getProperty("contract.terms.documents");
+        String target = System.getProperty("contract.terms.export.documents");
+        assumeTrue(folder != null && !folder.isBlank() && target != null && !target.isBlank(),
+                "set -Dcontract.terms.documents=<folder> and -Dcontract.terms.export.documents=<file.json> to export");
+
+        ObjectMapper mapper = new ObjectMapper();
+        ContractTermsExtractor extractor = new ContractTermsExtractor();
+        ObjectNode out = mapper.createObjectNode();
+        ObjectNode meta = out.putObject("meta");
+        meta.put("generatedAt", Instant.now().toString());
+        meta.put("extractorSourceSha256", sha256(Files.readAllBytes(EXTRACTOR_SOURCE)));
+        meta.put("note", "Rule-based ContractTermsExtractor, unchanged; pages joined by a line break.");
+
+        ArrayNode cases = out.putArray("cases");
+        List<Path> documents;
+        try (var files = Files.list(Path.of(folder))) {
+            documents = files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
+        }
+        for (Path document : documents) {
+            JsonNode pages = mapper.readTree(Files.readAllBytes(document));
+            StringBuilder text = new StringBuilder();
+            for (JsonNode page : pages) {
+                text.append(page.asString()).append('\n');
+            }
+            long start = System.nanoTime();
+            List<Term> terms = extractor.extract(text.toString());
+            long micros = (System.nanoTime() - start) / 1_000;
+
+            ObjectNode row = cases.addObject();
+            row.put("id", document.getFileName().toString().replaceFirst("\\.json$", ""));
+            row.put("split", "document");
+            row.put("elapsedMicros", micros);
+            ArrayNode proposed = row.putArray("proposed");
+            for (Term term : terms) {
+                ObjectNode t = proposed.addObject();
+                t.put("field", term.field().name());
+                t.put("value", term.value());
+                t.put("asWritten", term.asWritten());
+                t.put("sentence", term.sentence());
+            }
+        }
+        Path file = Path.of(target);
+        if (file.getParent() != null) {
+            Files.createDirectories(file.getParent());
+        }
+        Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
+    }
+
     private static String sha256(byte[] bytes) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
