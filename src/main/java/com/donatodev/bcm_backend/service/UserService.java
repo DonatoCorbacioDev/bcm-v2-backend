@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.donatodev.bcm_backend.auth.ReauthenticationService;
 import com.donatodev.bcm_backend.config.TenantContext;
+import com.donatodev.bcm_backend.dto.PendingInviteDTO;
 import com.donatodev.bcm_backend.dto.UserDTO;
 import com.donatodev.bcm_backend.dto.UserProfileDTO;
 import com.donatodev.bcm_backend.entity.InviteToken;
@@ -413,6 +414,36 @@ public class UserService {
 				+ "<p>Se nessuno della tua azienda l'ha fatto, cambia subito la password e controlla"
 				+ " Impostazioni &rarr; Utenti: il link dell'invito vale " + INVITE_VALIDITY_HOURS + " ore.</p>");
 		return new InviteResult(link, emailSent);
+	}
+
+	/** The organization's invitations still waiting to be accepted, the soonest to expire first. */
+	@Transactional(readOnly = true)
+	public List<PendingInviteDTO> pendingInvites() {
+		UUID orgId = TenantContext.require();
+		return inviteTokenRepository.findPendingForOrganization(orgId, LocalDateTime.now(ZoneId.systemDefault()))
+				.stream()
+				.map(t -> new PendingInviteDTO(t.getId(), t.getUsername(),
+						managersRepository.findByIdAndOrganizationId(t.getManagerId(), orgId)
+								.map(m -> (String.valueOf(m.getFirstName()) + " " + String.valueOf(m.getLastName())).trim())
+								.orElse(""),
+						t.getExpiryDate()))
+				.toList();
+	}
+
+	/**
+	 * Cancels an invitation before it is accepted: its link stops working at
+	 * once. Only the organization's own; another's, or one already accepted,
+	 * is "not found" (an accepted one is a user, removed from Utenti).
+	 */
+	@Transactional
+	public void cancelInvite(UUID inviteId) {
+		UUID orgId = TenantContext.require();
+		InviteToken invite = inviteTokenRepository.findByIdInOrganization(inviteId, orgId)
+				.filter(t -> !t.isUsed())
+				.orElseThrow(() -> new UserNotFoundException("Invito non trovato o già accettato"));
+		inviteTokenRepository.delete(invite);
+		auditLogService.save("INVITE_CANCELLED", "Manager", invite.getManagerId(),
+				AuthenticatedUserUtils.getUsernameOrNull(), orgId, "username=" + invite.getUsername());
 	}
 
 	private static String organizationName(Managers manager) {

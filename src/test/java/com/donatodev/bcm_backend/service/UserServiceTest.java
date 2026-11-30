@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.contains;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -1663,5 +1664,51 @@ class UserServiceTest {
             }
         }
 
+    }
+
+    @org.junit.jupiter.api.Nested
+    @DisplayName("Pending invitations")
+    class PendingInvites {
+
+        @Test
+        @DisplayName("lists who was invited, for which responsabile, until when, and never the link")
+        void listsPendingInvites() {
+            InviteToken invite = InviteToken.builder().id(uid(40)).token("hash").username("giorgio@acme.example")
+                    .role("MANAGER").managerId(uid(1)).expiryDate(LocalDateTime.of(2027, Month.JANUARY, 2, 11, 0)).build();
+            when(inviteTokenRepository.findPendingForOrganization(eq(TENANT), any())).thenReturn(List.of(invite));
+            when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT))
+                    .thenReturn(Optional.of(Managers.builder().id(uid(1)).firstName("Giorgio").lastName("Bianchi").build()));
+
+            List<com.donatodev.bcm_backend.dto.PendingInviteDTO> pending = userService.pendingInvites();
+
+            assertEquals(List.of(new com.donatodev.bcm_backend.dto.PendingInviteDTO(uid(40), "giorgio@acme.example",
+                    "Giorgio Bianchi", LocalDateTime.of(2027, Month.JANUARY, 2, 11, 0))), pending);
+        }
+
+        @Test
+        @DisplayName("cancels a pending invitation: deleted, and written in the audit log")
+        void cancelsAPendingInvite() {
+            InviteToken invite = InviteToken.builder().id(uid(40)).token("hash").username("giorgio@acme.example")
+                    .role("MANAGER").managerId(uid(1)).used(false).build();
+            when(inviteTokenRepository.findByIdInOrganization(uid(40), TENANT)).thenReturn(Optional.of(invite));
+
+            userService.cancelInvite(uid(40));
+
+            verify(inviteTokenRepository).delete(invite);
+            verify(auditLogService).save(eq("INVITE_CANCELLED"), eq("Manager"), eq(uid(1)), any(), eq(TENANT),
+                    eq("username=giorgio@acme.example"));
+        }
+
+        @Test
+        @DisplayName("refuses an invitation of another organization, or one already accepted, as not found")
+        void refusesForeignOrAccepted() {
+            when(inviteTokenRepository.findByIdInOrganization(uid(41), TENANT)).thenReturn(Optional.empty());
+            InviteToken accepted = InviteToken.builder().id(uid(42)).used(true).build();
+            when(inviteTokenRepository.findByIdInOrganization(uid(42), TENANT)).thenReturn(Optional.of(accepted));
+
+            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(uid(41)));
+            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(uid(42)));
+            verify(inviteTokenRepository, never()).delete(any());
+        }
     }
 }

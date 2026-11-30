@@ -9,7 +9,7 @@ and the code disagree: don't edit it by hand, regenerate it with
 listed with its reason in `FunctionLevelAuthorizationTest` (OWASP API5). The full
 OpenAPI schema is served at `/api/v1/api-docs` outside production.
 
-140 endpoints.
+142 endpoints.
 
 | Path | Method | Access | Handler |
 |---|---|---|---|
@@ -140,6 +140,8 @@ OpenAPI schema is served at `/api/v1/api-docs` outside production.
 | `/risk-scores` | GET | `hasAnyRole('ADMIN','MANAGER')` | `MlProxyController.getRiskScores` |
 | `/roles` | GET | `hasRole('ADMIN')` | `RoleController.getAllRoles` |
 | `/users/invite` | POST | `hasRole('ADMIN')` | `UserController.invite` |
+| `/users/invites/{inviteId}` | DELETE | `hasRole('ADMIN')` | `UserController.cancelInvite` |
+| `/users/invites` | GET | `hasRole('ADMIN')` | `UserController.pendingInvites` |
 | `/users/me/2fa/confirm` | POST | no role | `TwoFactorAuthController.confirm` |
 | `/users/me/2fa/disable` | POST | no role | `TwoFactorAuthController.disable` |
 | `/users/me/2fa/setup` | POST | no role | `TwoFactorAuthController.setup` |

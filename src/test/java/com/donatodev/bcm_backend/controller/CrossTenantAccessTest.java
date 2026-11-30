@@ -384,4 +384,24 @@ class CrossTenantAccessTest {
         List<Contracts> all = contractsRepository.findAll();
         org.junit.jupiter.api.Assertions.assertEquals(2, all.size());
     }
+
+    @Test
+    @DisplayName("Another organization's pending invitation is neither listed nor cancellable (404), and stays valid")
+    void invitesOfAnotherOrganizationAreInvisible() throws Exception {
+        com.donatodev.bcm_backend.entity.InviteToken orgBInvite = inviteTokenRepository.save(
+                com.donatodev.bcm_backend.entity.InviteToken.builder()
+                        .token("hash-of-a-test-invite").username("someone@orgb.example").role("MANAGER")
+                        .managerId(orgBManager.getId())
+                        .expiryDate(java.time.LocalDateTime.now().plusHours(24)).used(false).build());
+
+        mockMvc.perform(get("/users/invites").header("Authorization", "Bearer " + orgAAdminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.email == 'someone@orgb.example')]").isEmpty());
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/users/invites/{id}", orgBInvite.getId())
+                        .header("Authorization", "Bearer " + orgAAdminToken))
+                .andExpect(status().isNotFound());
+
+        assertTrue(inviteTokenRepository.findById(orgBInvite.getId()).isPresent());
+    }
 }

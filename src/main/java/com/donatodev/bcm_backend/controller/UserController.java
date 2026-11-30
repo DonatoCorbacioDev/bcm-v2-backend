@@ -17,6 +17,7 @@ import org.springframework.http.HttpHeaders;
 
 import com.donatodev.bcm_backend.dto.ChangeOwnPasswordRequest;
 import com.donatodev.bcm_backend.dto.InviteUserRequest;
+import com.donatodev.bcm_backend.dto.PendingInviteDTO;
 import com.donatodev.bcm_backend.dto.UpdateUserRequest;
 import com.donatodev.bcm_backend.dto.UserDTO;
 import com.donatodev.bcm_backend.entity.Users;
@@ -133,6 +134,22 @@ public class UserController {
         UserService.InviteResult result = userService.inviteUser(req.getUsername(), req.getRole(), req.getManagerId());
         // The link goes back to the admin too: it is shown to copy, in case the email gets lost.
         return ResponseEntity.ok(Map.of("inviteLink", result.inviteLink(), "emailSent", result.emailSent()));
+    }
+
+    /** Invitations sent and not accepted yet: who, for which responsabile, until when (never the link). */
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/invites")
+    public ResponseEntity<List<PendingInviteDTO>> pendingInvites() {
+        return ResponseEntity.ok(userService.pendingInvites());
+    }
+
+    /** Cancels an invitation before it is accepted: its link stops working at once. */
+    @PreAuthorize("hasRole('ADMIN')")
+    @DisabledInPublicDemo
+    @DeleteMapping("/invites/{inviteId}")
+    public ResponseEntity<Void> cancelInvite(@PathVariable UUID inviteId) {
+        userService.cancelInvite(inviteId);
+        return ResponseEntity.noContent().build();
     }
     
     @PreAuthorize("hasRole('ADMIN')")
