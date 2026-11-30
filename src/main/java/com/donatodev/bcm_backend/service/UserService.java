@@ -407,12 +407,13 @@ public class UserService {
 		boolean emailSent = sendInvite(username, link, manager, invitedBy);
 		// Every admin hears of it: an invitation nobody in the company made
 		// (an intruder planting a way back in) does not go unnoticed.
-		notifyAdmins(orgId, "BCM: è stato inviato un invito",
-				"<p>Ciao!</p><p><strong>" + HtmlUtils.htmlEscape(String.valueOf(invitedBy)) + "</strong> ha invitato <strong>"
-				+ HtmlUtils.htmlEscape(username) + "</strong> come responsabile in <strong>"
-				+ HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>.</p>"
-				+ "<p>Se nessuno della tua azienda l'ha fatto, cambia subito la password e controlla"
-				+ " Impostazioni &rarr; Utenti: il link dell'invito vale " + INVITE_VALIDITY_HOURS + " ore.</p>");
+		// Plain words, not an alarm: a notice that reads like a scam lands in spam.
+		notifyAdmins(orgId, subjectName(manager) + ": invito inviato a " + username,
+				"<p>Ciao,</p><p><strong>" + HtmlUtils.htmlEscape(String.valueOf(invitedBy)) + "</strong> ha invitato <strong>"
+				+ HtmlUtils.htmlEscape(personOf(manager, username)) + "</strong> come responsabile di <strong>"
+				+ HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>. Il link per entrare vale "
+				+ INVITE_VALIDITY_HOURS + " ore.</p>"
+				+ "<p>Gli inviti in attesa, con la possibilità di annullarli, sono in Impostazioni &rarr; Utenti.</p>");
 		return new InviteResult(link, emailSent);
 	}
 
@@ -444,6 +445,24 @@ public class UserService {
 		inviteTokenRepository.delete(invite);
 		auditLogService.save("INVITE_CANCELLED", "Manager", invite.getManagerId(),
 				AuthenticatedUserUtils.getUsernameOrNull(), orgId, "username=" + invite.getUsername());
+	}
+
+	/** The organization as a subject starts: its name on one line, "BCM" when it has none. */
+	private static String subjectName(Managers manager) {
+		String name = oneLine(organizationName(manager)).trim();
+		return name.isEmpty() ? "BCM" : name;
+	}
+
+	/** "Giorgio Bianchi (giorgio@acme.it)", or just the email when the profile has no name. */
+	private static String personOf(Managers manager, String email) {
+		String name = ((manager.getFirstName() == null ? "" : manager.getFirstName()) + " "
+				+ (manager.getLastName() == null ? "" : manager.getLastName())).trim();
+		return name.isEmpty() ? email : name + " (" + email + ")";
+	}
+
+	/** User-chosen text going into a subject: a line break there would start a new mail header. */
+	private static String oneLine(String value) {
+		return value == null ? "" : value.replaceAll("[\r\n]+", " ");
 	}
 
 	private static String organizationName(Managers manager) {
@@ -520,10 +539,12 @@ public class UserService {
 		inviteTokenRepository.save(it);
 		auditLogService.saveAboutUser("INVITE_ACCEPTED", user, "role=" + it.getRole());
 		if (manager.getOrganization() != null) {
-			notifyAdmins(manager.getOrganization().getId(), "BCM: un nuovo responsabile è entrato",
-					"<p>Ciao!</p><p><strong>" + HtmlUtils.htmlEscape(user.getUsername()) + "</strong> ha accettato l'invito"
-					+ " ed è entrato in <strong>" + HtmlUtils.htmlEscape(organizationName(manager)) + "</strong> come"
-					+ " responsabile.</p><p>Se non sai chi è, eliminalo da Impostazioni &rarr; Utenti.</p>");
+			String person = personOf(manager, user.getUsername());
+			notifyAdmins(manager.getOrganization().getId(),
+					subjectName(manager) + ": " + oneLine(person) + " è entrato in BCM",
+					"<p>Ciao,</p><p><strong>" + HtmlUtils.htmlEscape(person) + "</strong> ha accettato l'invito ed è"
+					+ " ora un responsabile di <strong>" + HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>.</p>"
+					+ "<p>Tutti gli utenti dell'azienda sono in Impostazioni &rarr; Utenti.</p>");
 		}
 	}
 

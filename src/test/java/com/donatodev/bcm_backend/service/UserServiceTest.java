@@ -972,8 +972,10 @@ class UserServiceTest {
             // The admins hear of the invitation anyway: an intruder's one would not go unnoticed.
             ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
             verify(emailService).sendEmail(org.mockito.ArgumentMatchers.eq("boss@acme.example"),
-                    org.mockito.ArgumentMatchers.eq("BCM: è stato inviato un invito"), body.capture());
+                    org.mockito.ArgumentMatchers.eq("BCM: invito inviato a giorgio@example.com"), body.capture());
+            // The profile has no name here: the email stands for the person. No alarm words (spam filters).
             assertTrue(body.getValue().contains("<strong>giorgio@example.com</strong>"));
+            assertFalse(body.getValue().contains("cambia subito la password"));
             assertTrue(invite.inviteLink().contains("/complete-invite?token="));
             verify(inviteTokenRepository).save(any());
         }
@@ -1084,8 +1086,9 @@ class UserServiceTest {
 
             ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
             verify(emailService).sendEmail(org.mockito.ArgumentMatchers.eq("boss@acme.example"),
-                    org.mockito.ArgumentMatchers.eq("BCM: un nuovo responsabile è entrato"), body.capture());
+                    org.mockito.ArgumentMatchers.eq("Acme & Co: giorgio@acme.example è entrato in BCM"), body.capture());
             assertTrue(body.getValue().contains("<strong>giorgio@acme.example</strong>"));
+            assertFalse(body.getValue().contains("eliminalo"));
             assertTrue(body.getValue().contains("Acme &amp; Co"));
             verify(emailService, org.mockito.Mockito.times(1)).sendEmail(any(), any(), any());
         }
@@ -1710,5 +1713,25 @@ class UserServiceTest {
             assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(uid(42)));
             verify(inviteTokenRepository, never()).delete(any());
         }
+    }
+
+    @Test
+    @DisplayName("Names the person in the notices when the responsabile profile has a name")
+    void namesThePersonInTheNotice() {
+        Organization organization = Organization.builder().id(TENANT).name("Prova Interfaccia S.r.l.").build();
+        Managers manager = Managers.builder().id(uid(1)).firstName("Giorgio").lastName("Bianchi").organization(organization).build();
+        Users admin = new Users();
+        admin.setManager(Managers.builder().email("boss@acme.example").build());
+        when(usersRepository.existsByUsername("giorgio@acme.example")).thenReturn(false);
+        when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
+        when(usersRepository.findByOrganizationIdAndRoleRole(TENANT, "ADMIN")).thenReturn(List.of(admin));
+
+        userService.inviteUser("giorgio@acme.example", "MANAGER", uid(1));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendEmail(eq("boss@acme.example"),
+                eq("Prova Interfaccia S.r.l.: invito inviato a giorgio@acme.example"), body.capture());
+        assertTrue(body.getValue().contains("<strong>Giorgio Bianchi (giorgio@acme.example)</strong>"));
+        assertTrue(body.getValue().contains("Impostazioni &rarr; Utenti"));
     }
 }
