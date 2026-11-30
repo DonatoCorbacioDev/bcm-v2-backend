@@ -51,6 +51,15 @@ public class DummyEmailService implements IEmailService {
         }
     }
 
+    @Override
+    public void sendInviteEmail(String to, String inviteLink, String organizationName, String invitedBy,
+            int validityHours) {
+        // The link is a credential: not logged at all (CodeQL java/sensitive-log).
+        if (logger.isInfoEnabled()) {
+            logger.info("[TEST] Fake invite email sent to: {} (link not logged)", sanitize(to));
+        }
+    }
+
     /**
      * Simulates sending the registration code by logging it — dev/test only,
      * and the CI smoke test reads it from this line to confirm its registration.

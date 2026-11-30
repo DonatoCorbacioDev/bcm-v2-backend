@@ -129,9 +129,10 @@ public class UserController {
     
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/invite")
-    public ResponseEntity<Map<String,String>> invite(@RequestBody @Valid InviteUserRequest req) {
-        String link = userService.inviteUser(req.getUsername(), req.getRole(), req.getManagerId());
-        return ResponseEntity.ok(Map.of("inviteLink", link));
+    public ResponseEntity<Map<String,Object>> invite(@RequestBody @Valid InviteUserRequest req) {
+        UserService.InviteResult result = userService.inviteUser(req.getUsername(), req.getRole(), req.getManagerId());
+        // The link goes back to the admin too: it is shown to copy, in case the email gets lost.
+        return ResponseEntity.ok(Map.of("inviteLink", result.inviteLink(), "emailSent", result.emailSent()));
     }
     
     @PreAuthorize("hasRole('ADMIN')")

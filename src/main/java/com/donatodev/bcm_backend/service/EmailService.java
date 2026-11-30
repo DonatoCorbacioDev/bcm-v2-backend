@@ -84,6 +84,22 @@ public class EmailService implements IEmailService {
     }
 
     @Override
+    public void sendInviteEmail(String to, String inviteLink, String organizationName, String invitedBy,
+            int validityHours) {
+        String org = HtmlUtils.htmlEscape(String.valueOf(organizationName));
+        send(to, "Sei stato invitato su BCM da " + oneLine(String.valueOf(organizationName)),
+                "<p>Ciao!</p><p><strong>" + HtmlUtils.htmlEscape(String.valueOf(invitedBy)) + "</strong> di <strong>"
+                + org + "</strong> ti ha invitato su BCM come responsabile: vedrai i contratti che ti"
+                + " vengono assegnati, con le loro scadenze e fatture.</p>"
+                + "<p>Per entrare scegli la tua password da questo link:</p>"
+                // Built by the server, but encoded for its context like the rest (OWASP ASVS 1.2.1).
+                + "<p><a href=\"" + HtmlUtils.htmlEscape(String.valueOf(inviteLink)) + "\">Accetta l'invito</a></p>"
+                + "<p>Il link vale " + validityHours + " ore e si usa una volta sola. Se non aspettavi"
+                + " questo invito, ignora l'email: senza il link non viene creato alcun account.</p>",
+                "Error sending invite email");
+    }
+
+    @Override
     public void sendRegistrationCode(String to, String code, int validityMinutes) {
         send(to, "Il tuo codice di conferma BCM: " + code,
                 "<p>Ciao!</p><p>Il tuo codice per completare la registrazione su BCM è:</p>"

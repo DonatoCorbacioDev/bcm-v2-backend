@@ -221,6 +221,27 @@ class RateLimitingFilterTest {
         }
 
         @Test
+        @DisplayName("/users/invite is rate-limited (each call sends an email), on a budget apart from the login's")
+        void shouldRateLimitInvitesApartFromLogin() throws Exception {
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletRequest invite = pathRequest("/users/invite");
+            invite.setRemoteAddr("10.9.9.9");
+            MockHttpServletRequest login = loginRequest();
+            login.setRemoteAddr("10.9.9.9");
+
+            for (int i = 0; i < 2; i++) {
+                filter.doFilter(invite, new MockHttpServletResponse(), chain);
+            }
+            MockHttpServletResponse blockedInvite = new MockHttpServletResponse();
+            filter.doFilter(invite, blockedInvite, chain);
+            MockHttpServletResponse login1 = new MockHttpServletResponse();
+            filter.doFilter(login, login1, chain);
+
+            assertEquals(429, blockedInvite.getStatus());
+            assertNotEquals(429, login1.getStatus(), "sending invites must not lock the admin's own login");
+        }
+
+        @Test
         @Order(5)
         @DisplayName("Different IPs have independent buckets")
         void shouldTrackBucketsPerIp() throws Exception {

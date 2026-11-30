@@ -32,6 +32,14 @@ class DummyEmailServiceTest {
         );
     }
 
+    @Test
+    @DisplayName("simulates the invite email without logging its link")
+    void shouldLogInviteEmail() {
+        assertDoesNotThrow(()
+                -> dummyEmailService.sendInviteEmail("test@example.com", "http://invite-link", "Alfa Srl", "mario", 24)
+        );
+    }
+
     /** A reset link is a credential: even this development stub never logs its token (CodeQL java/sensitive-log). */
     @Test
     @DisplayName("a reset link is never logged, and its token is masked in a logged body")

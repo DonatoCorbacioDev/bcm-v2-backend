@@ -27,6 +27,18 @@ public interface IEmailService {
     void sendResetPasswordEmail(String to, String resetLink, String username, String organizationName);
 
     /**
+     * Sends a manager invitation: the link where the invited person chooses
+     * a password and joins the organization. The link is a credential.
+     *
+     * @param to the invited person's email address (also their username)
+     * @param inviteLink the one-time link to complete the invitation
+     * @param organizationName the organization they are invited into
+     * @param invitedBy the username of the admin who sent the invitation
+     * @param validityHours how long the link works
+     */
+    void sendInviteEmail(String to, String inviteLink, String organizationName, String invitedBy, int validityHours);
+
+    /**
      * Sends the one-time code that confirms a self-service registration and
      * signs the specific approval of the Terms' onerous clauses.
      *

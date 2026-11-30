@@ -283,7 +283,7 @@ class CrossTenantAccessTest {
     @DisplayName("POST /users/invite rejects a manager of another organization (the invitee would join that organization)")
     void inviteRejectsOtherOrganizationManager() throws Exception {
         String body = """
-                {"username": "intruder", "role": "MANAGER", "managerId": "%s"}
+                {"username": "intruder@example.com", "role": "MANAGER", "managerId": "%s"}
                 """.formatted(orgBManager.getId());
 
         mockMvc.perform(post("/users/invite")
@@ -292,7 +292,7 @@ class CrossTenantAccessTest {
                         .content(body))
                 .andExpect(status().isBadRequest());
 
-        assertTrue(inviteTokenRepository.findAll().stream().noneMatch(t -> "intruder".equals(t.getUsername())));
+        assertTrue(inviteTokenRepository.findAll().stream().noneMatch(t -> "intruder@example.com".equals(t.getUsername())));
     }
 
     @Test

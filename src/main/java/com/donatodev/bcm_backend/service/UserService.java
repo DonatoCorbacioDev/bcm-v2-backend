@@ -5,6 +5,9 @@
 
 package com.donatodev.bcm_backend.service;
 
+import org.springframework.web.util.HtmlUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -45,6 +48,7 @@ public class UserService {
 	private static final String ERR_USER_ID = "Utente ID ";
 	private static final String ERR_NOT_FOUND = " non trovato";
 	private static final String ROLE_ADMIN = "ADMIN";
+	private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
 	private final UsersRepository usersRepository;
 	private final UserMapper userMapper;
@@ -57,6 +61,17 @@ public class UserService {
 	private final AuditLogService auditLogService;
 	private final PasswordStrengthService passwordStrength;
 	private final ReauthenticationService reauthenticationService;
+	private final IEmailService emailService;
+
+	/** How long an invitation link works. */
+	static final int INVITE_VALIDITY_HOURS = 24;
+
+	/**
+	 * An invitation: the link to share, and whether it also left by email. The
+	 * link goes back to the admin either way, so an email lost in a spam
+	 * folder never leaves the invited person locked out.
+	 */
+	public record InviteResult(String inviteLink, boolean emailSent) {}
 
 	@Value("${app.frontend-base-url:http://localhost:3000}")
 	private String frontendBaseUrl;
@@ -76,8 +91,10 @@ public class UserService {
 			SessionRevocationService sessionRevocationService,
 			AuditLogService auditLogService,
 			PasswordStrengthService passwordStrength,
-			ReauthenticationService reauthenticationService
+			ReauthenticationService reauthenticationService,
+			IEmailService emailService
 	) {
+		this.emailService = emailService;
 		this.passwordStrength = passwordStrength;
 		this.reauthenticationService = reauthenticationService;
 		this.usersRepository = usersRepository;
@@ -353,7 +370,7 @@ public class UserService {
 	}
 
 	@Transactional
-	public String inviteUser(String username, String role, UUID managerId) {
+	public InviteResult inviteUser(String username, String role, UUID managerId) {
 
 		if (usersRepository.existsByUsername(username)) {
 			throw new IllegalArgumentException("Username già esistente.");
@@ -377,14 +394,63 @@ public class UserService {
 				.username(username)
 				.role("MANAGER")
 				.managerId(manager.getId())
-				.expiryDate(LocalDateTime.now(ZoneId.systemDefault()).plusHours(24))
+				.expiryDate(LocalDateTime.now(ZoneId.systemDefault()).plusHours(INVITE_VALIDITY_HOURS))
 				.used(false)
 				.build();
 		inviteTokenRepository.save(it);
 		// The link itself is a credential: only who was invited is recorded.
+		String invitedBy = AuthenticatedUserUtils.getUsernameOrNull();
 		auditLogService.save("USER_INVITED", "Manager", manager.getId(),
-				AuthenticatedUserUtils.getUsernameOrNull(), orgId, "username=" + username + " role=MANAGER");
-		return frontendBaseUrl + "/complete-invite?token=" + token;
+				invitedBy, orgId, "username=" + username + " role=MANAGER");
+		String link = frontendBaseUrl + "/complete-invite?token=" + token;
+		boolean emailSent = sendInvite(username, link, manager, invitedBy);
+		// Every admin hears of it: an invitation nobody in the company made
+		// (an intruder planting a way back in) does not go unnoticed.
+		notifyAdmins(orgId, "BCM: è stato inviato un invito",
+				"<p>Ciao!</p><p><strong>" + HtmlUtils.htmlEscape(String.valueOf(invitedBy)) + "</strong> ha invitato <strong>"
+				+ HtmlUtils.htmlEscape(username) + "</strong> come responsabile in <strong>"
+				+ HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>.</p>"
+				+ "<p>Se nessuno della tua azienda l'ha fatto, cambia subito la password e controlla"
+				+ " Impostazioni &rarr; Utenti: il link dell'invito vale " + INVITE_VALIDITY_HOURS + " ore.</p>");
+		return new InviteResult(link, emailSent);
+	}
+
+	private static String organizationName(Managers manager) {
+		return manager.getOrganization() == null ? "" : String.valueOf(manager.getOrganization().getName());
+	}
+
+	/**
+	 * Emails a security notice to every admin of the organization (OWASP: tell
+	 * users about security-relevant events). A failed send never undoes the
+	 * action it reports.
+	 */
+	private void notifyAdmins(UUID orgId, String subject, String html) {
+		for (Users admin : usersRepository.findByOrganizationIdAndRoleRole(orgId, ROLE_ADMIN)) {
+			String to = admin.getManager() == null ? null : admin.getManager().getEmail();
+			if (to == null || to.isBlank()) {
+				continue;
+			}
+			try {
+				emailService.sendEmail(to, subject, html);
+			} catch (RuntimeException e) {
+				log.warn("Security notice to an admin not sent ({})", e.getClass().getSimpleName());
+			}
+		}
+	}
+
+	/**
+	 * Mails the invitation to the invited address (the username is the email
+	 * the admin typed). A failed send does not undo the invitation: the admin
+	 * still gets the link to pass on by hand. The link is never logged.
+	 */
+	private boolean sendInvite(String to, String link, Managers manager, String invitedBy) {
+		try {
+			emailService.sendInviteEmail(to, link, organizationName(manager), invitedBy, INVITE_VALIDITY_HOURS);
+			return true;
+		} catch (RuntimeException e) {
+			log.warn("Invite email not sent ({}): the admin gets the link to share", e.getClass().getSimpleName());
+			return false;
+		}
 	}
 
 	@Transactional
@@ -422,6 +488,12 @@ public class UserService {
 		it.setUsed(true);
 		inviteTokenRepository.save(it);
 		auditLogService.saveAboutUser("INVITE_ACCEPTED", user, "role=" + it.getRole());
+		if (manager.getOrganization() != null) {
+			notifyAdmins(manager.getOrganization().getId(), "BCM: un nuovo responsabile è entrato",
+					"<p>Ciao!</p><p><strong>" + HtmlUtils.htmlEscape(user.getUsername()) + "</strong> ha accettato l'invito"
+					+ " ed è entrato in <strong>" + HtmlUtils.htmlEscape(organizationName(manager)) + "</strong> come"
+					+ " responsabile.</p><p>Se non sai chi è, eliminalo da Impostazioni &rarr; Utenti.</p>");
+		}
 	}
 
 	@Transactional

@@ -388,7 +388,8 @@ class UserControllerTest {
                     .content(requestBody))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.inviteLink").exists())
-                    .andExpect(jsonPath("$.inviteLink").isNotEmpty());
+                    .andExpect(jsonPath("$.inviteLink").isNotEmpty())
+                    .andExpect(jsonPath("$.emailSent").value(true));
         }
 
         /**

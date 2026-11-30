@@ -74,6 +74,23 @@ class EmailServiceTest {
         verify(mailSender).send(message);
     }
 
+    @Test
+    @DisplayName("the invite email says who invites, into which organization, with the link encoded and its validity")
+    void inviteEmailSaysWhoAndWhere() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        emailService.sendInviteEmail(RECIPIENT, "https://bcm.test/complete-invite?token=abc&x=\"><b>",
+                "Alfa & <Beta>", "mario", 24);
+
+        verify(mailSender).send(message);
+        assertThat(message.getSubject()).isEqualTo("Sei stato invitato su BCM da Alfa & <Beta>");
+        assertThat(htmlPart()).contains("<strong>mario</strong>")
+                .contains("<strong>Alfa &amp; &lt;Beta&gt;</strong>")
+                .contains("href=\"https://bcm.test/complete-invite?token=abc&amp;x=&quot;&gt;&lt;b&gt;\"")
+                .contains("vale 24 ore")
+                .doesNotContain("\"><b>");
+    }
+
     /** One address may hold accounts in several organizations: each link says which one it resets. */
     @Test
     @DisplayName("the reset email names the account and its organization, with their HTML escaped")

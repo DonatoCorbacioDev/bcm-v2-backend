@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.dto;
 
 import java.util.UUID;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -19,7 +20,9 @@ import jakarta.validation.constraints.Pattern;
 @AllArgsConstructor
 public class InviteUserRequest {
 
+    // The invited person's email: the invitation is mailed there, and it becomes their login.
     @NotBlank
+    @Email(message = "Email non valida")
     @Size(min = 4, max = 255)
     private String username;
 

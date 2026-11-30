@@ -36,7 +36,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             // Not a brute-force target, but each call reads the whole organization.
             "/organizations/me/export",
             // Both check a secret (password, emailed code).
-            "/organizations/me/deletion", "/organizations/me/deletion/confirm");
+            "/organizations/me/deletion", "/organizations/me/deletion/confirm",
+            // Each call sends an email: without a limit, an admin account (or a
+            // stolen one) could use BCM to spam any address and get its domain
+            // blocklisted (OWASP API4/API6).
+            "/users/invite");
 
     private static final String BUCKET_KEY_PREFIX = "rate-limit:";
 
@@ -70,6 +74,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 bucket = "refresh:";
             } else if (request.getServletPath().startsWith("/auth/2fa/enroll/")) {
                 bucket = "enroll:";
+            } else if ("/users/invite".equals(request.getServletPath())) {
+                // Its own budget: inviting a few people never locks the admin's own login.
+                bucket = "invite:";
             }
             String bucketKey = BUCKET_KEY_PREFIX + bucket + ip;
             int limit = refresh ? refreshRequestsPerMinute : requestsPerMinute;

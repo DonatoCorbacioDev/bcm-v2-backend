@@ -126,6 +126,9 @@ class UserServiceTest {
     @Mock
     private com.donatodev.bcm_backend.auth.ReauthenticationService reauthenticationService;
 
+    @Mock
+    private IEmailService emailService;
+
     @InjectMocks
     private UserService userService;
 
@@ -925,9 +928,16 @@ class UserServiceTest {
             when(usersRepository.existsByUsername("newmanager")).thenReturn(false);
             when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
 
-            String result = userService.inviteUser("newmanager", "MANAGER", uid(1));
+            UserService.InviteResult invite = userService.inviteUser("newmanager", "MANAGER", uid(1));
+            String result = invite.inviteLink();
 
             assertTrue(result.contains("/complete-invite?token="));
+            // The invitation really leaves by email, to the address the admin typed.
+            verify(emailService).sendInviteEmail(org.mockito.ArgumentMatchers.eq("newmanager"),
+                    org.mockito.ArgumentMatchers.eq(result), any(), any(), org.mockito.ArgumentMatchers.eq(24));
+            assertTrue(invite.emailSent());
+            // No admin with an email in this organization: nobody to tell, and no failure.
+            verify(emailService, never()).sendEmail(any(), any(), any());
             org.mockito.ArgumentCaptor<InviteToken> saved = org.mockito.ArgumentCaptor.forClass(InviteToken.class);
             verify(inviteTokenRepository).save(saved.capture());
             // The link carries the token, the database only its hash (OWASP API2).
@@ -940,6 +950,31 @@ class UserServiceTest {
                     any(), org.mockito.ArgumentMatchers.eq(TENANT), details.capture());
             assertEquals("username=newmanager role=MANAGER", details.getValue());
             assertFalse(details.getValue().contains(token));
+        }
+
+        @Test
+        @DisplayName("Should keep the invitation, and hand the link to the admin, when the email cannot be sent")
+        void shouldKeepTheInviteWhenTheEmailFails() {
+            Managers manager = Managers.builder().id(uid(1)).email("manager@company.com").build();
+            when(usersRepository.existsByUsername("giorgio@example.com")).thenReturn(false);
+            when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
+            org.mockito.Mockito.doThrow(new com.donatodev.bcm_backend.exception.EmailSendingException("down", null))
+                    .when(emailService).sendInviteEmail(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
+
+            Users admin = new Users();
+            admin.setManager(Managers.builder().email("boss@acme.example").build());
+            when(usersRepository.findByOrganizationIdAndRoleRole(TENANT, "ADMIN")).thenReturn(List.of(admin));
+
+            UserService.InviteResult invite = userService.inviteUser("giorgio@example.com", "MANAGER", uid(1));
+
+            assertFalse(invite.emailSent());
+            // The admins hear of the invitation anyway: an intruder's one would not go unnoticed.
+            ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(org.mockito.ArgumentMatchers.eq("boss@acme.example"),
+                    org.mockito.ArgumentMatchers.eq("BCM: è stato inviato un invito"), body.capture());
+            assertTrue(body.getValue().contains("<strong>giorgio@example.com</strong>"));
+            assertTrue(invite.inviteLink().contains("/complete-invite?token="));
+            verify(inviteTokenRepository).save(any());
         }
 
         /**
@@ -1025,6 +1060,33 @@ class UserServiceTest {
             verify(inviteTokenRepository).save(any(InviteToken.class));
             assertTrue(inviteToken.isUsed());
             verify(auditLogService).saveAboutUser("INVITE_ACCEPTED", userCaptor.getValue(), "role=MANAGER");
+        }
+
+        @Test
+        @DisplayName("Tells every admin with an email that the invitation was accepted")
+        void shouldTellTheAdminsWhenAnInviteIsAccepted() {
+            String token = "valid-token-456";
+            Organization organization = Organization.builder().id(uid(9)).name("Acme & Co").build();
+            Managers manager = Managers.builder().id(uid(1)).email("mgr@company.com").organization(organization).build();
+            Users admin = new Users();
+            admin.setManager(Managers.builder().email("boss@acme.example").build());
+            Users adminWithoutEmail = new Users();
+            InviteToken inviteToken = InviteToken.builder().token(token).username("giorgio@acme.example").role("MANAGER")
+                    .managerId(uid(1)).expiryDate(LocalDateTime.of(2027, Month.JUNE, 16, 12, 0)).used(false).build();
+            when(inviteTokenRepository.findByToken(TokenHash.sha256Hex(token))).thenReturn(Optional.of(inviteToken));
+            when(managersRepository.findById(uid(1))).thenReturn(Optional.of(manager));
+            when(rolesRepository.findByRole("MANAGER")).thenReturn(Optional.of(Roles.builder().role("MANAGER").build()));
+            when(passwordEncoder.encode(any())).thenReturn("encodedpass");
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(9), "ADMIN")).thenReturn(List.of(admin, adminWithoutEmail));
+
+            userService.completeInvite(token, "mypassword");
+
+            ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(org.mockito.ArgumentMatchers.eq("boss@acme.example"),
+                    org.mockito.ArgumentMatchers.eq("BCM: un nuovo responsabile è entrato"), body.capture());
+            assertTrue(body.getValue().contains("<strong>giorgio@acme.example</strong>"));
+            assertTrue(body.getValue().contains("Acme &amp; Co"));
+            verify(emailService, org.mockito.Mockito.times(1)).sendEmail(any(), any(), any());
         }
 
         /**
