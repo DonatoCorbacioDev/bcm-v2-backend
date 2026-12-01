@@ -36,6 +36,41 @@ def maintenance_contract_text(start, end):
     ]
 
 
+def cloud_contract_text(start, end):
+    """NRT-117: notices that differ by service, so no single notice is right and the AI proposes none."""
+    return [
+        "CONDIZIONI DI FORNITURA DEI SERVIZI CLOUD",
+        "tra Nortiva Solutions S.r.l. (il Cliente) e Nuvola Cloud Services S.r.l. (il Fornitore)",
+        "Art. 1 - Oggetto. Il Fornitore mette a disposizione del Cliente server dedicati, hosting delle "
+        "applicazioni e caselle di posta elettronica certificata, come indicato nell'ordine.",
+        f"Art. 2 - Durata. Il contratto decorre dal {italian_date(start)} e ha durata di dodici mesi per "
+        "ciascun servizio attivato.",
+        "Art. 3 - Rinnovo e disdetta. Ogni servizio si rinnova tacitamente alla scadenza. Il Cliente può "
+        "impedire il rinnovo inviando disdetta entro i seguenti termini: server dedicati: preavviso di almeno "
+        "60 (sessanta) giorni prima della data di rinnovo. Tutti gli altri servizi: preavviso di almeno 30 "
+        "(trenta) giorni prima della data di rinnovo.",
+        "Art. 4 - Corrispettivo. Il canone mensile è di 4.800 euro oltre IVA, fatturato all'inizio di ogni "
+        "mese e pagato con bonifico SEPA.",
+        "Documento di esempio della demo pubblica di BCM: società e dati sono inventati.",
+    ]
+
+
+def advisory_contract_text(start, end):
+    """NRT-118: a fixed term that does not renew by itself; the AI reads "no renewal"."""
+    return [
+        "INCARICO DI CONSULENZA FISCALE E SOCIETARIA",
+        "tra Nortiva Solutions S.r.l. (il Cliente) e Ferri & Associati S.r.l. (lo Studio)",
+        "Art. 1 - Oggetto. Lo Studio presta assistenza continuativa in materia fiscale e societaria, "
+        "comprese le dichiarazioni annuali e la consulenza sugli adempimenti periodici.",
+        f"Art. 2 - Durata. L'incarico decorre dal {italian_date(start)} e termina il {italian_date(end)}. "
+        "L'incarico non si rinnova tacitamente: un eventuale nuovo incarico sarà concordato per iscritto.",
+        "Art. 3 - Compenso. Il compenso è di 6.500 euro oltre IVA per trimestre, pagato con bonifico SEPA "
+        "sul conto corrente indicato dallo Studio.",
+        "Art. 4 - Recesso. Ciascuna parte può recedere con preavviso scritto di 60 giorni.",
+        "Documento di esempio della demo pubblica di BCM: società e dati sono inventati.",
+    ]
+
+
 def _pdf_string(text):
     raw = text.encode("cp1252")
     return b"(" + raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"

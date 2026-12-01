@@ -52,9 +52,10 @@ import tools.jackson.databind.ObjectMapper;
  * once would slow everything else), and combined with the rules by
  * ContractTermsGuards when the terms are read.
  * <p>
- * Off unless {@code bcm.ai.contract-terms.enabled=true}, and always off for
- * the public demo account: then BCM reads terms with the rules alone, as it
- * always did.
+ * Off unless {@code bcm.ai.contract-terms.enabled=true}: then BCM reads terms
+ * with the rules alone, as it always did. The public demo account never
+ * starts a reading: it sees the examples read at night by the demo's
+ * internal admin (demo-reset.sh), and nothing for a PDF of its own.
  */
 @Service
 public class ContractTermsAnalysisService {
@@ -102,13 +103,20 @@ public class ContractTermsAnalysisService {
         this.clock = clock;
     }
 
-    /** Whether the AI reading applies to the current user: switched on, a model configured, not the public demo. */
-    public boolean enabledForCurrentUser() {
-        if (!enabled || model.getIfAvailable() == null) {
-            return false;
-        }
+    /** Whether the AI reading is switched on, with a model configured. */
+    private boolean switchedOn() {
+        return enabled && model.getIfAvailable() != null;
+    }
+
+    /** The public demo account: it sees the readings already done (the nightly examples), never starts one. */
+    private boolean publicDemo() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        return auth == null || !demoGuard.isPublicDemo(auth.getName());
+        return auth != null && demoGuard.isPublicDemo(auth.getName());
+    }
+
+    /** Whether the current user may start an AI reading: switched on, not the public demo. */
+    public boolean enabledForCurrentUser() {
+        return switchedOn() && !publicDemo();
     }
 
     /**
@@ -117,14 +125,16 @@ public class ContractTermsAnalysisService {
      * and the model agree on, once the model has read this very text.
      */
     public ContractTermsDTO view(UUID orgId, UUID documentId, String text, List<Term> rulesTerms) {
-        if (!enabledForCurrentUser()) {
+        if (!switchedOn()) {
             return new ContractTermsDTO(documentId, rulesTerms);
         }
         List<String> clauses = ContractTermsPassages.clauses(text);
         Optional<ContractTermsAnalysis> analysis =
                 repository.findByOrgIdAndDocumentIdAndTextSha256(orgId, documentId, sha256(text));
         if (analysis.isEmpty()) {
-            return new ContractTermsDTO(documentId, List.of(), clauses, AiStatus.NOT_REQUESTED);
+            // The public demo shows the nightly examples only: a visitor's own PDF is never read by the model.
+            return new ContractTermsDTO(documentId, List.of(), clauses,
+                    publicDemo() ? AiStatus.EXAMPLES_ONLY : AiStatus.NOT_REQUESTED);
         }
         ContractTermsAnalysis a = analysis.get();
         return switch (a.getStatus()) {

@@ -118,13 +118,25 @@ class ContractTermsAnalysisServiceTest {
         }
 
         @Test
-        @DisplayName("the public demo account is always off, even with the switch on")
+        @DisplayName("the public demo never starts a reading: it sees the nightly examples, and only clauses elsewhere")
         void publicDemo() {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("demo", null, List.of()));
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.empty());
 
-            assertThat(service(true).view(ORG, DOC, TEXT, rules()).aiStatus()).isEqualTo(AiStatus.DISABLED);
+            ContractTermsDTO ownPdf = service(true).view(ORG, DOC, TEXT, rules());
+            assertThat(ownPdf.aiStatus()).isEqualTo(AiStatus.EXAMPLES_ONLY);
+            assertThat(ownPdf.terms()).isEmpty();
+            assertThat(ownPdf.clauses()).isNotEmpty();
             service(true).request(ORG, DOC, TEXT);
             verify(repository, never()).save(any());
+
+            ContractTermsAnalysis example = analysis(Status.DONE);
+            example.setResultJson("{\"NOTICE_DAYS\":{\"status\":\"found\",\"value\":\"60\",\"unit\":\"giorni\","
+                    + "\"quote\":\"almeno 60 (sessanta) giorni prima della scadenza\"}}");
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.of(example));
+            ContractTermsDTO nightly = service(true).view(ORG, DOC, TEXT, rules());
+            assertThat(nightly.aiStatus()).isEqualTo(AiStatus.DONE);
+            assertThat(nightly.terms()).extracting(Term::field).containsExactly(Field.NOTICE_DAYS);
         }
     }
 

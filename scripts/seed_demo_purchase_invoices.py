@@ -15,9 +15,13 @@ contracts that seed creates, with dates relative to today so it never ages:
     - the earlier quarters' invoices: matched and paid on the trusted IBAN
     - this quarter's invoice asks to be paid on a NEW bank account: the SEPA
       anti-fraud check blocks any transfer until an admin confirms the change
-  NRT-119 (Rossi Impianti, maintenance with tacit renewal)
-    - the contract itself as a PDF (scripts/demo_contract_pdf.py), read back
-      through "Leggi rinnovo e scadenze" to check it finds the same terms
+  NRT-119 (Rossi Impianti, maintenance with tacit renewal), NRT-117 and NRT-118
+    - the contracts themselves as PDFs (scripts/demo_contract_pdf.py), read at
+      night by the local AI (as demo_admin: the demo account never starts a
+      reading), so a visitor sees the AI's answers at once:
+        NRT-119: tacit renewal, 90 days, 12 months proposed
+        NRT-117: a notice per service (60 or 30 days): the AI proposes none
+        NRT-118: a fixed term: "no tacit renewal" proposed
 
 The history matters: the expected costs in seed-demo-org.sql cover the last
 12 months, so with only the newest invoices a supplier showed most of its
@@ -40,12 +44,13 @@ import argparse
 import os
 import random
 import sys
+import time
 import uuid
 from datetime import date, timedelta
 
 import requests
 
-from demo_contract_pdf import maintenance_contract_text, text_pdf
+from demo_contract_pdf import advisory_contract_text, cloud_contract_text, maintenance_contract_text, text_pdf
 from generate_fatturapa_samples import render_invoice_xml
 
 BUYER = ("Nortiva Solutions S.r.l.", "IT03214560012", ("Via Melchiorre Gioia 41", "20124", "Milano", "MI"))
@@ -127,10 +132,18 @@ class Api:
         return resp.json()
 
     def read_terms(self, contract_id, document_id):
+        """The terms as the panel shows them, and where the AI reading stands."""
         resp = requests.get(f"{self.base_url}/contracts/{contract_id}/documents/{document_id}/terms",
                             headers=self.headers, timeout=15)
         resp.raise_for_status()
-        return {term["field"]: term["value"] for term in resp.json()["terms"]}
+        body = resp.json()
+        return {term["field"]: term["value"] for term in body["terms"]}, body.get("aiStatus")
+
+    def request_ai_reading(self, contract_id, document_id):
+        resp = requests.post(f"{self.base_url}/contracts/{contract_id}/documents/{document_id}/terms/analysis",
+                             headers=self.headers, timeout=30)
+        resp.raise_for_status()
+        return resp.json().get("aiStatus")
 
     def confirm_match(self, contract_id, invoice_id):
         resp = requests.post(f"{self.base_url}/contracts/{contract_id}/invoices/{invoice_id}/match/confirm",
@@ -228,16 +241,48 @@ def main():
     expect("Nuvola city", demo.counterparty_city(NUVOLA["name"]), ("Torino", "TO"), problems)
     expect("Ferri city", demo.counterparty_city(FERRI["name"]), ("Bari", "BA"), problems)
 
-    # The maintenance contract's PDF, with tonight's dates, for "Leggi rinnovo
-    # e scadenze"; reading it back checks the feature works on the live demo.
-    maintenance = demo.contract_by_number("NRT-119")
-    start, end = date.fromisoformat(maintenance["startDate"]), date.fromisoformat(maintenance["endDate"])
-    document = demo.upload_document(maintenance["id"], "Contratto manutenzione Rossi Impianti.pdf",
-                                    text_pdf(maintenance_contract_text(start, end)))
-    terms = demo.read_terms(maintenance["id"], document["id"])
-    print("Demo contract document:")
-    expect("NRT-119 terms", terms, {"AUTO_RENEW": "true", "NOTICE_DAYS": "90", "RENEWAL_MONTHS": "12",
-                                    "START_DATE": start.isoformat(), "END_DATE": end.isoformat()}, problems)
+    # The contracts' PDFs, with tonight's dates, for "Leggi rinnovo e scadenze".
+    examples = []
+    for number, file_name, text in (
+            ("NRT-119", "Contratto manutenzione Rossi Impianti.pdf", maintenance_contract_text),
+            ("NRT-117", "Condizioni servizi cloud Nuvola.pdf", cloud_contract_text),
+            ("NRT-118", "Incarico consulenza Ferri e Associati.pdf", advisory_contract_text)):
+        contract = demo.contract_by_number(number)
+        start, end = date.fromisoformat(contract["startDate"]), date.fromisoformat(contract["endDate"])
+        document = demo.upload_document(contract["id"], file_name, text_pdf(text(start, end)))
+        examples.append((number, contract["id"], document["id"], start, end))
+
+    # The AI reads them now, one at a time (about a minute each on the server),
+    # as the internal admin: the demo account only sees readings, never starts one.
+    print("Demo contract documents:")
+    ai_status = {number: admin.request_ai_reading(cid, did) for number, cid, did, _, _ in examples}
+    if "DISABLED" in ai_status.values():
+        # AI reading switched off: the panel shows the rules' terms, as before.
+        number, cid, did, start, end = examples[0]
+        terms, _ = demo.read_terms(cid, did)
+        expect("NRT-119 terms", terms, {"AUTO_RENEW": "true", "NOTICE_DAYS": "90", "RENEWAL_MONTHS": "12",
+                                        "START_DATE": start.isoformat(), "END_DATE": end.isoformat()}, problems)
+    else:
+        deadline = time.monotonic() + 15 * 60
+        pending = {number for number, status in ai_status.items() if status not in ("DONE", "UNAVAILABLE")}
+        while pending and time.monotonic() < deadline:
+            time.sleep(15)
+            for number, cid, did, _, _ in examples:
+                if number in pending and admin.read_terms(cid, did)[1] in ("DONE", "UNAVAILABLE"):
+                    pending.discard(number)
+        # What a visitor sees. The AI may propose fewer values (it abstains when unsure), never other ones.
+        allowed = {
+            "NRT-119": {"AUTO_RENEW": "true", "NOTICE_DAYS": "90", "RENEWAL_MONTHS": "12"},
+            "NRT-117": {"AUTO_RENEW": "true"},
+            "NRT-118": {"AUTO_RENEW": "false"},
+        }
+        for number, cid, did, start, end in examples:
+            terms, status = demo.read_terms(cid, did)
+            expected = dict(allowed[number], START_DATE=start.isoformat(), END_DATE=end.isoformat())
+            wrong = {f: v for f, v in terms.items() if expected.get(f) != v}
+            print(f"  {number}: AI {status}, proposed {terms}")
+            if status != "DONE" or wrong:
+                problems.append(f"{number} AI reading ({status}, unexpected {wrong})")
 
     if problems:
         print(f"FAILED: {', '.join(problems)}")

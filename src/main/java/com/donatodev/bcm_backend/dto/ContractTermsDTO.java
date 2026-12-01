@@ -35,9 +35,11 @@ public record ContractTermsDTO(UUID documentId, List<Term> terms, List<String> c
     /**
      * DISABLED: switched off; NOT_REQUESTED: on, not asked for this text yet;
      * PENDING and RUNNING: queued or reading; DONE: terms are the agreed ones;
-     * UNAVAILABLE: the model could not read it (only the clauses are given).
+     * UNAVAILABLE: the model could not read it (only the clauses are given);
+     * EXAMPLES_ONLY: the public demo, on a document that is not one of its
+     * examples read at night (only the clauses are given).
      */
-    public enum AiStatus { DISABLED, NOT_REQUESTED, PENDING, RUNNING, DONE, UNAVAILABLE }
+    public enum AiStatus { DISABLED, NOT_REQUESTED, PENDING, RUNNING, DONE, UNAVAILABLE, EXAMPLES_ONLY }
 
     /** Which contract field a term fills. */
     public enum Field { AUTO_RENEW, NOTICE_DAYS, RENEWAL_MONTHS, START_DATE, END_DATE }
