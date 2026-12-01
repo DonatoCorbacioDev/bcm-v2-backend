@@ -46,7 +46,10 @@ class OutboundRequestsTest {
             "asks Have I Been Pwned whether a password leaked: fixed https address in the code, no redirects, "
                     + "only 5 hex characters of a SHA-1 sent, two-second timeouts",
             "upload/MalwareScanner.java",
-            "sends uploaded files to clamd for scanning; host and port fixed by app.malware-scan.*, never from a request");
+            "sends uploaded files to clamd for scanning; host and port fixed by app.malware-scan.*, never from a request",
+            "config/ContractTermsModelConfig.java",
+            "builds the client for the local Ollama that reads contract terms: no redirects, URL from "
+                    + "spring.ai.ollama.base-url (OutboundDestinations), only when the AI reading is switched on");
 
     @Test
     @DisplayName("only the listed classes open connections, and every listed class still does")
