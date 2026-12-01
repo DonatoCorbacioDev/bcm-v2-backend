@@ -170,6 +170,27 @@ class ContractTermsExtractorTest {
     }
 
     @Test
+    @DisplayName("A list of notices per service running into the next sentence proposes nothing")
+    void noticeListRunsIntoTheNextSentence() {
+        List<Term> terms = extractor.extract("""
+                Il Cliente può impedire il rinnovo inviando disdetta entro i seguenti termini: Server dedicati: \
+                preavviso di almeno 21 (ventuno) giorni prima della data di rinnovo. Tutti gli altri servizi: \
+                preavviso di almeno 15 (quindici) giorni prima della data di rinnovo.""");
+
+        assertThat(only(terms, Field.NOTICE_DAYS)).isNull();
+    }
+
+    @Test
+    @DisplayName("A withdrawal notice in the next sentence does not hide the cancellation notice")
+    void withdrawalInTheNextSentenceIsNotAList() {
+        List<Term> terms = extractor.extract("""
+                Il contratto si rinnova tacitamente salvo disdetta almeno 60 giorni prima della scadenza. \
+                Il Cliente può recedere prima della scadenza con preavviso di 30 giorni.""");
+
+        assertThat(only(terms, Field.NOTICE_DAYS).value()).isEqualTo("60");
+    }
+
+    @Test
     @DisplayName("Two different cancellation notices still propose nothing")
     void disagreeingCancellationNotices() {
         List<Term> terms = extractor.extract("""

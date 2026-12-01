@@ -34,6 +34,8 @@ import com.donatodev.bcm_backend.dto.ContractTermsDTO.Term;
  * <li>a field the contract states with different values has no single answer;</li>
  * <li>agreement: a value is proposed only where the rules and the model give
  *     the same one. Everything else is left to the user.</li>
+ * <li>a template not filled in yet (boxes to tick, blanks) proposes nothing:
+ *     its wording is one of the options, not what was agreed.</li>
  * </ol>
  * The contract's text is data: whatever it says to the model, a value still
  * has to be quoted from it, agree with the rules and be confirmed by the user.
@@ -140,6 +142,9 @@ public final class ContractTermsGuards {
      * as it is (its sentence and wording are what the user reads).
      */
     public static List<Term> agreement(List<Term> rules, Map<Field, ModelAnswer> model, String text) {
+        if (ContractTermsPassages.unfilledTemplate(text)) {
+            return List.of();
+        }
         Set<Field> conflicts = conflictingFields(text);
         Map<Field, Term> agreed = new LinkedHashMap<>();
         guardedRules(rules, text).forEach((field, term) -> {

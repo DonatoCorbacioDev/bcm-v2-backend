@@ -21,6 +21,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.donatodev.bcm_backend.dto.ContractTermsDTO;
 import com.donatodev.bcm_backend.dto.ContractTermsDTO.Term;
 
 import tools.jackson.databind.JsonNode;
@@ -149,6 +150,92 @@ class ContractTermsPredictionsExport {
                 t.put("asWritten", term.asWritten());
                 t.put("sentence", term.sentence());
             }
+        }
+        Path file = Path.of(target);
+        if (file.getParent() != null) {
+            Files.createDirectories(file.getParent());
+        }
+        Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * BCM's whole AI reading on every document of a folder, with the real local
+     * model: rules, Ollama, checks, guards and agreement, exactly as
+     * ContractTermsAnalysisService runs them. For the research notebooks to
+     * measure what BCM itself would propose (pages joined, as BCM stores the
+     * text without them):
+     * {@code mvn test -Dtest=ContractTermsPredictionsExport -Dcontract.terms.documents=<folder>
+     * -Dcontract.terms.export.agreement=<file.json> [-Dcontract.terms.ollama=http://localhost:11434]}.
+     */
+    @Test
+    @DisplayName("writes BCM's agreed terms for every document of a folder, with the real local model, on demand only")
+    void exportAgreement() throws IOException {
+        String folder = System.getProperty("contract.terms.documents");
+        String target = System.getProperty("contract.terms.export.agreement");
+        assumeTrue(folder != null && !folder.isBlank() && target != null && !target.isBlank(),
+                "set -Dcontract.terms.documents=<folder> and -Dcontract.terms.export.agreement=<file.json> to export");
+        String ollama = System.getProperty("contract.terms.ollama", "http://localhost:11434");
+
+        org.springframework.http.client.SimpleClientHttpRequestFactory factory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setReadTimeout((int) java.time.Duration.ofMinutes(5).toMillis());
+        ContractTermsModel model = new OllamaContractTermsModel(
+                org.springframework.ai.ollama.api.OllamaApi.builder().baseUrl(ollama)
+                        .restClientBuilder(org.springframework.web.client.RestClient.builder().requestFactory(factory))
+                        .build(),
+                "qwen3:4b", "30m");
+
+        ObjectMapper mapper = new ObjectMapper();
+        ContractTermsExtractor extractor = new ContractTermsExtractor();
+        ObjectNode out = mapper.createObjectNode();
+        ObjectNode meta = out.putObject("meta");
+        meta.put("generatedAt", Instant.now().toString());
+        meta.put("extractorSourceSha256", sha256(Files.readAllBytes(EXTRACTOR_SOURCE)));
+        meta.put("model", model.name());
+        meta.put("note", "BCM's agreement (rules + model + guards), pages joined by a line break.");
+
+        ArrayNode cases = out.putArray("cases");
+        List<Path> documents;
+        try (var files = Files.list(Path.of(folder))) {
+            documents = files.filter(p -> p.getFileName().toString().endsWith(".json")).sorted().toList();
+        }
+        for (Path document : documents) {
+            StringBuilder text = new StringBuilder();
+            for (JsonNode page : mapper.readTree(Files.readAllBytes(document))) {
+                text.append(page.asString()).append('\n');
+            }
+            String flat = text.toString();
+            long start = System.nanoTime();
+            java.util.Map<ContractTermsDTO.Field, ContractTermsGuards.ModelAnswer> answers;
+            String error = null;
+            try {
+                answers = model.read(ContractTermsPassages.select(flat));
+            } catch (ContractTermsModel.ContractTermsModelException e) {
+                answers = java.util.Map.of();
+                error = e.code();
+            }
+            long millis = (System.nanoTime() - start) / 1_000_000;
+            List<Term> agreed = ContractTermsGuards.agreement(extractor.extract(flat), answers, flat);
+
+            ObjectNode row = cases.addObject();
+            row.put("id", document.getFileName().toString().replaceFirst("\\.json$", ""));
+            row.put("elapsedMillis", millis);
+            if (error != null) {
+                row.put("error", error);
+            }
+            ArrayNode proposed = row.putArray("agreed");
+            for (Term term : agreed) {
+                ObjectNode t = proposed.addObject();
+                t.put("field", term.field().name());
+                t.put("value", term.value());
+            }
+            ObjectNode modelValues = row.putObject("modelChecked");
+            answers.forEach((field, answer) -> {
+                String value = ContractTermsGuards.checkedModelValue(field, answer, flat);
+                if (value != null) {
+                    modelValues.put(field.name(), value);
+                }
+            });
         }
         Path file = Path.of(target);
         if (file.getParent() != null) {

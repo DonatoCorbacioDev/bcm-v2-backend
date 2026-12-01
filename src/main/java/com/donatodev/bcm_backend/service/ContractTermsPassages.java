@@ -89,6 +89,39 @@ public final class ContractTermsPassages {
         return out;
     }
 
+    private static final Pattern RENEWAL_WORD = Pattern.compile("rinnov|disdett",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /**
+     * A box to tick ("□", "☐"), or a blank left for a number of days, months or
+     * years ("almeno …. giorni", "durata di ____ mesi"): not a line drawn as a
+     * separator, nor the dot leaders of a table of contents ("Rinnovo ........ 4").
+     */
+    private static final Pattern BLANK = Pattern.compile("[□☐❑]|(?:…{2,}|…\\.|\\.{4,}|_{4,})\\s?(?:giorni|gg|mesi|anni)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /** A table of contents line's dots and page number, removed before looking for blanks. */
+    private static final Pattern CONTENTS_LEADER = Pattern.compile("[.…]{4,}\\s*\\d{1,3}\\b");
+    private static final int TEMPLATE_REACH = 300;
+
+    /**
+     * Whether the renewal clauses are a template not filled in yet: boxes to
+     * tick or blanks near "rinnovo"/"disdetta". Its words ("si intende
+     * tacitamente rinnovato") are one of the options, not what was agreed:
+     * no value is proposed from it.
+     */
+    public static boolean unfilledTemplate(String text) {
+        String flat = CONTENTS_LEADER.matcher(WHITESPACE.matcher(text == null ? "" : text).replaceAll(" "))
+                .replaceAll(" ");
+        Matcher m = RENEWAL_WORD.matcher(flat);
+        while (m.find()) {
+            String around = flat.substring(Math.max(0, m.start() - TEMPLATE_REACH),
+                    Math.min(flat.length(), m.end() + TEMPLATE_REACH));
+            if (BLANK.matcher(around).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static int count(Pattern pattern, String text) {
         Matcher m = pattern.matcher(text);
         int n = 0;

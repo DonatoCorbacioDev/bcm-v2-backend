@@ -153,6 +153,8 @@ public class ContractTermsExtractor {
      * or terms, and leaving the contract early. Read only when the same sentence
      * also speaks of the cancellation.
      */
+    private static final Pattern DEADLINE = Pattern.compile("rinnov|scadenz");
+    private static final Pattern WITHDRAWAL = Pattern.compile("recess|reced");
     private static final Pattern OTHER_NOTICE = Pattern.compile(
             "prezz|corrispettiv|condizioni\\seconomiche|tariff|variazion|modific"
             + "|in\\s(?:qualsiasi|ogni)\\smomento|anticipat");
@@ -172,13 +174,18 @@ public class ContractTermsExtractor {
             found.put(field, new Candidates());
         }
         Candidates cancellationNotice = new Candidates();
-        for (String sentence : sentences(text)) {
+        List<String> sentences = sentences(text);
+        for (int i = 0; i < sentences.size(); i++) {
+            String sentence = sentences.get(i);
             String lower = sentence.toLowerCase(Locale.ITALIAN);
             readRenewal(sentence, lower, found.get(Field.AUTO_RENEW));
             if (NOTICE_CONTEXT.matcher(lower).find()) {
                 boolean cancellation = CANCELLATION.matcher(lower).find();
                 if (cancellation || !OTHER_NOTICE.matcher(lower).find()) {
                     readNotice(sentence, lower, cancellation ? cancellationNotice : found.get(Field.NOTICE_DAYS));
+                }
+                if (cancellation && i + 1 < sentences.size()) {
+                    readListContinued(sentences.get(i + 1), cancellationNotice);
                 }
             }
             if (RENEWAL_CONTEXT.matcher(lower).find()) {
@@ -217,6 +224,22 @@ public class ContractTermsExtractor {
         MatchResult yes = RENEWING.first(lower, 0);
         if (yes != null) {
             out.add("true", sentence.substring(yes.start(), yes.end()), sentence);
+        }
+    }
+
+    /**
+     * "...disdetta entro i seguenti termini: Server dedicati: preavviso di 21
+     * giorni. Tutti gli altri servizi: preavviso di 15 giorni prima della data
+     * di rinnovo." A list of notices per service that runs into the next
+     * sentence: that sentence's notice counts with the cancellation's, so two
+     * different values propose nothing. Only a notice tied to the deadline
+     * (rinnovo, scadenza) and not to leaving early or to prices.
+     */
+    private static void readListContinued(String next, Candidates cancellationNotice) {
+        String lower = next.toLowerCase(Locale.ITALIAN);
+        if (!CANCELLATION.matcher(lower).find() && DEADLINE.matcher(lower).find()
+                && !WITHDRAWAL.matcher(lower).find() && !OTHER_NOTICE.matcher(lower).find()) {
+            readNotice(next, lower, cancellationNotice);
         }
     }
 
