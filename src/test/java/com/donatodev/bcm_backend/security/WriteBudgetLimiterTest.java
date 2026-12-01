@@ -62,10 +62,12 @@ class WriteBudgetLimiterTest {
         for (int i = 0; i < BUDGET; i++) {
             assertThat(limiter.preHandle(request("POST"), new MockHttpServletResponse(), handler)).isTrue();
         }
-        assertThatThrownBy(() -> limiter.preHandle(request("DELETE"), new MockHttpServletResponse(), handler))
+        var oneTooMany = request("DELETE");
+        var response = new MockHttpServletResponse();
+        assertThatThrownBy(() -> limiter.preHandle(oneTooMany, response, handler))
                 .isInstanceOf(TooManyRequestsException.class)
                 .hasMessage(WriteBudgetLimiter.MESSAGE);
-        verify(events).record(eq(SecurityEvents.Type.WRITE_LIMITED), anyString());
+        verify(events).recordEvent(eq(SecurityEvents.Type.WRITE_LIMITED), anyString());
     }
 
     @Test
@@ -101,7 +103,7 @@ class WriteBudgetLimiterTest {
         SecurityContextHolder.clearContext();
         assertThat(limiter.preHandle(request("POST"), new MockHttpServletResponse(), handler)).isTrue();
         assertThat(used).isEmpty();
-        verify(events, never()).record(any(), anyString());
+        verify(events, never()).recordEvent(any(), anyString());
     }
 
     @Test

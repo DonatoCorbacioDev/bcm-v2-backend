@@ -97,7 +97,6 @@ public class ContractService {
     private final ElectronicInvoiceRepository invoiceRepository;
     private final FinancialValuesRepository financialValuesRepository;
     private final TierLimitService tierLimitService;
-    private final ContractAccessGuard contractAccessGuard;
 
     public ContractService(
             ContractsRepository contractsRepository,
@@ -111,8 +110,7 @@ public class ContractService {
             ContractFinancialGenerationService contractFinancialGenerationService,
             ElectronicInvoiceRepository invoiceRepository,
             FinancialValuesRepository financialValuesRepository,
-            TierLimitService tierLimitService,
-            ContractAccessGuard contractAccessGuard
+            TierLimitService tierLimitService
     ) {
         this.contractsRepository = contractsRepository;
         this.contractMapper = contractMapper;
@@ -126,7 +124,6 @@ public class ContractService {
         this.invoiceRepository = invoiceRepository;
         this.financialValuesRepository = financialValuesRepository;
         this.tierLimitService = tierLimitService;
-        this.contractAccessGuard = contractAccessGuard;
     }
 
     // The update path doesn't go through ContractMapper, so these mirror its
@@ -213,9 +210,6 @@ public class ContractService {
     }
 
     /**
-     * Creates a new contract.
-     */
-    /**
      * A contract cannot end before it starts (OWASP Input Validation Cheat
      * Sheet, business rules): checked here so the form, a template and the
      * CSV import, which all come through this service, are refused alike.
@@ -227,6 +221,9 @@ public class ContractService {
         }
     }
 
+    /**
+     * Creates a new contract.
+     */
     // READ COMMITTED: the plan's limit is counted after locking the organization (QuotaTransactions).
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ContractDTO createContract(ContractDTO contractDTO) {

@@ -44,6 +44,7 @@ import com.donatodev.bcm_backend.support.AbstractMySQLIntegrationTest;
 import com.donatodev.bcm_backend.support.TestTenant;
 
 import jakarta.persistence.EntityManager;
+import java.time.Month;
 
 /**
  * OWASP API6 (duplicate operations): requests that pay the same invoice at
@@ -87,7 +88,7 @@ class SepaDuplicatePaymentIT extends AbstractMySQLIntegrationTest {
             Counterparty supplier = save(Counterparty.builder().organization(org).name("Fornitore")
                     .type(CounterpartyType.SUPPLIER).build());
             Contracts contract = save(Contracts.builder().organization(org).businessArea(area).counterparty(supplier)
-                    .manager(profile).contractNumber(name).startDate(LocalDate.of(2026, 1, 1))
+                    .manager(profile).contractNumber(name).startDate(LocalDate.of(2026, Month.JANUARY, 1))
                     .status(ContractStatus.ACTIVE).build());
             ElectronicInvoice invoice = save(ElectronicInvoice.builder().contract(contract).orgId(org.getId())
                     .storagePath(name + ".xml").fileName("fattura.xml").fileSize(1L).contentType("application/xml")

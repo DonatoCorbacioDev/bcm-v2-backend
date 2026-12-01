@@ -141,7 +141,8 @@ public class PdfBoxService {
         PDRectangle box = page.getCropBox();
         double unit = page.getUserUnit();
         double areaSquareInches = (box.getWidth() * unit / 72.0) * (box.getHeight() * unit / 72.0);
-        if (!(areaSquareInches > 0)) {
+        // NaN included: a broken page box gives no size to render at.
+        if (Double.isNaN(areaSquareInches) || areaSquareInches <= 0) {
             return -1;
         }
         double dpi = Math.min(OCR_RENDER_DPI, Math.sqrt(MAX_OCR_PIXELS / areaSquareInches));

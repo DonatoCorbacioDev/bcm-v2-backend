@@ -47,7 +47,6 @@ import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.security.PublicDemoGuard;
 import com.donatodev.bcm_backend.service.ContractTermsGuards.ModelAnswer;
-import com.donatodev.bcm_backend.service.ContractTermsModel.ContractTermsModelException;
 
 /** The AI reading's switch, queue and worker, with a fake model (no Ollama in tests). */
 @DisplayName("ContractTermsAnalysisService")

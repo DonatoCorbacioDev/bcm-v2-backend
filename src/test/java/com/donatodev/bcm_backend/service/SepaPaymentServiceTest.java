@@ -219,7 +219,7 @@ class SepaPaymentServiceTest {
 
             assertThrows(IllegalArgumentException.class,
                     () -> sepaPaymentService.createSepaPayment(CONTRACT_ID, invoiceIds, null));
-            verify(securityEvents).record(eq(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED),
+            verify(securityEvents).recordEvent(eq(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED),
                     eq("ElectronicInvoice"), eq(uid(10)), any());
         }
 
@@ -656,7 +656,7 @@ class SepaPaymentServiceTest {
             assertEquals(null, counterparty.getVerifiedIban());
             verify(counterpartiesRepository, never()).save(any());
             verify(batchRepository, never()).save(any());
-            verify(securityEvents).record(eq(SecurityEvents.Type.SEPA_UNVERIFIED_IBAN_REFUSED), eq("Counterparty"),
+            verify(securityEvents).recordEvent(eq(SecurityEvents.Type.SEPA_UNVERIFIED_IBAN_REFUSED), eq("Counterparty"),
                     eq(uid(7)), contains("only an administrator may set"));
         }
 
@@ -726,7 +726,7 @@ class SepaPaymentServiceTest {
             verify(batchRepository, never()).save(any());
             verify(counterpartiesRepository, never()).save(any());
             // Through SecurityEvents, whose own transaction outlives the rollback that follows.
-            verify(securityEvents).record(eq(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED), eq("Counterparty"),
+            verify(securityEvents).recordEvent(eq(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED), eq("Counterparty"),
                     eq(uid(7)), contains("does not match verified IBAN"));
             verify(auditLogService, never()).save(any(), any(), any(), any(), any(), any());
         }

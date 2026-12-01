@@ -116,7 +116,7 @@ class ContractHistoryControllerTest {
         @DisplayName("one entry by id")
         @WithMockUser(username = "anna.verdi", roles = "ADMIN")
         void shouldGetContractHistoryById() throws Exception {
-            ContractHistory saved = entry(ContractStatus.ACTIVE, ContractStatus.EXPIRED, LocalDateTime.of(2027, 6, 15, 12, 0));
+            ContractHistory saved = entry(ContractStatus.ACTIVE, ContractStatus.EXPIRED, LocalDateTime.of(2027, Month.JUNE, 15, 12, 0));
 
             mockMvc.perform(get("/contract-history/{id}", saved.getId()))
                     .andExpect(status().isOk())
@@ -130,8 +130,8 @@ class ContractHistoryControllerTest {
         @DisplayName("every entry of one contract")
         @WithMockUser(username = "anna.verdi", roles = "ADMIN")
         void shouldGetAllContractHistoriesByContractId() throws Exception {
-            entry(ContractStatus.ACTIVE, ContractStatus.EXPIRED, LocalDateTime.of(2020, 1, 1, 12, 0));
-            entry(ContractStatus.EXPIRED, ContractStatus.CANCELLED, LocalDateTime.of(2027, 6, 15, 12, 0));
+            entry(ContractStatus.ACTIVE, ContractStatus.EXPIRED, LocalDateTime.of(2020, Month.JANUARY, 1, 12, 0));
+            entry(ContractStatus.EXPIRED, ContractStatus.CANCELLED, LocalDateTime.of(2027, Month.JUNE, 15, 12, 0));
 
             mockMvc.perform(get("/contract-history/contract/{contractId}", contract.getId()))
                     .andExpect(status().isOk())
@@ -142,7 +142,7 @@ class ContractHistoryControllerTest {
         @DisplayName("every entry of the organization, for an admin")
         @WithMockUser(username = "anna.verdi", roles = "ADMIN")
         void shouldGetAllContractHistories() throws Exception {
-            entry(ContractStatus.ACTIVE, ContractStatus.CANCELLED, LocalDateTime.of(2027, 6, 15, 12, 0));
+            entry(ContractStatus.ACTIVE, ContractStatus.CANCELLED, LocalDateTime.of(2027, Month.JUNE, 15, 12, 0));
 
             mockMvc.perform(get("/contract-history"))
                     .andExpect(status().isOk())
@@ -170,7 +170,7 @@ class ContractHistoryControllerTest {
         @DisplayName("an admin can't erase an entry")
         @WithMockUser(username = "anna.verdi", roles = "ADMIN")
         void noDeletion() throws Exception {
-            ContractHistory saved = entry(ContractStatus.ACTIVE, ContractStatus.CANCELLED, LocalDateTime.of(2027, 6, 15, 12, 0));
+            ContractHistory saved = entry(ContractStatus.ACTIVE, ContractStatus.CANCELLED, LocalDateTime.of(2027, Month.JUNE, 15, 12, 0));
 
             mockMvc.perform(delete("/contract-history/{id}", saved.getId()))
                     .andExpect(status().isMethodNotAllowed());

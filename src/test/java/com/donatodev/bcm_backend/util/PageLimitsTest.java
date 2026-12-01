@@ -18,9 +18,10 @@ class PageLimitsTest {
     @Test
     @DisplayName("one row more than the limit, an empty or a negative page is refused, not clamped")
     void outOfRangeIsRefused() {
-        assertThatThrownBy(() -> PageLimits.of(0, PageLimits.MAX_PAGE_SIZE + 1, Sort.unsorted()))
+        Sort unsorted = Sort.unsorted();
+        assertThatThrownBy(() -> PageLimits.of(0, PageLimits.MAX_PAGE_SIZE + 1, unsorted))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PageLimits.of(0, 0, Sort.unsorted())).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> PageLimits.of(-1, 10, Sort.unsorted())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PageLimits.of(0, 0, unsorted)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> PageLimits.of(-1, 10, unsorted)).isInstanceOf(IllegalArgumentException.class);
     }
 }

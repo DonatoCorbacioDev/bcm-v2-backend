@@ -3,7 +3,6 @@ package com.donatodev.bcm_backend.upload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -91,21 +90,24 @@ class UploadChecksTest {
         @ParameterizedTest
         @ValueSource(strings = {"contratto.exe", "contratto.pdf.exe", "contratto.html", "contratto", "contrattopdf"})
         void anotherExtensionIsRefusedBeforeReadingIt(String name) {
-            assertThatThrownBy(() -> checks.pdf(file(name, TestUploads.pdf())))
+            var upload = file(name, TestUploads.pdf());
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Sono supportati solo file PDF");
             verifyNoInteractions(scanner);
         }
 
         @Test
         void noNameIsRefused() {
-            assertThatThrownBy(() -> checks.pdf(file(null, TestUploads.pdf())))
+            var upload = file(null, TestUploads.pdf());
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Sono supportati solo file PDF");
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"<html><script>alert(1)</script>", "%PDX-1.4", "%PDF1.4", "MZ\u0090\u0000", "%PDF"})
         void contentThatIsNotAPdfIsRefusedWhateverItIsCalled(String content) {
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", content.getBytes(StandardCharsets.ISO_8859_1))))
+            var upload = file("contratto.pdf", content.getBytes(StandardCharsets.ISO_8859_1));
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Sono supportati solo file PDF");
             verifyNoInteractions(scanner);
         }
@@ -114,7 +116,8 @@ class UploadChecksTest {
         void aPdfHeaderOnGarbageIsRefusedAfterTheScan() {
             byte[] garbage = "%PDF-1.7\nnot really a pdf".getBytes(StandardCharsets.US_ASCII);
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", garbage)))
+            var upload = file("contratto.pdf", garbage);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Il file non è un PDF valido");
             verify(scanner).scan(garbage);
         }
@@ -123,7 +126,8 @@ class UploadChecksTest {
         void aPdfWithNoPagesIsRefused() {
             byte[] empty = save(new PDDocument());
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", empty)))
+            var upload = file("contratto.pdf", empty);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Il PDF non contiene pagine");
         }
 
@@ -131,7 +135,8 @@ class UploadChecksTest {
         void aPdfThatNeedsAPasswordToOpenIsRefused() {
             byte[] locked = TestUploads.pdf(document -> protect(document, "segreta"));
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", locked)))
+            var upload = file("contratto.pdf", locked);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("I PDF protetti da password non sono supportati");
         }
@@ -148,7 +153,8 @@ class UploadChecksTest {
             byte[] huge = new byte[(int) UploadChecks.MAX_PDF_BYTES + 1];
             System.arraycopy("%PDF-".getBytes(StandardCharsets.US_ASCII), 0, huge, 0, 5);
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", huge)))
+            var upload = file("contratto.pdf", huge);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(IllegalArgumentException.class).hasMessage("Il file supera il limite di 10 MB");
             verifyNoInteractions(scanner);
         }
@@ -158,7 +164,8 @@ class UploadChecksTest {
             byte[] limit = new byte[(int) UploadChecks.MAX_PDF_BYTES];
             System.arraycopy("%PDF-".getBytes(StandardCharsets.US_ASCII), 0, limit, 0, 5);
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", limit)))
+            var upload = file("contratto.pdf", limit);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .hasMessage("Il file non è un PDF valido");
         }
 
@@ -189,7 +196,8 @@ class UploadChecksTest {
 
         @Test
         void anEmptyFileIsRefused() {
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", new byte[0]))).hasMessage("Il file è vuoto");
+            var upload = file("contratto.pdf", new byte[0]);
+            assertThatThrownBy(() -> checks.pdf(upload)).hasMessage("Il file è vuoto");
             assertThatThrownBy(() -> checks.pdf(null)).hasMessage("Il file è vuoto");
         }
     }
@@ -271,16 +279,20 @@ class UploadChecksTest {
         @Test
         void namesWrittenInHexEscapesAreSeenAsWhatTheyMean() {
             // "/J#61vaScript" is /JavaScript and "/J#53" is /JS: a byte search would miss both.
-            String raw = "%PDF-1.4\n"
-                    + "1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj\n"
-                    + "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n"
-                    + "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >> endobj\n"
-                    + "4 0 obj << /S /J#61vaScript /J#53 (app.alert\\(1\\)) >> endobj\n"
-                    + "trailer << /Root 1 0 R /Size 5 >>\n%%EOF\n";
+            String raw = """
+                    %PDF-1.4
+                    1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction 4 0 R >> endobj
+                    2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+                    3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >> endobj
+                    4 0 obj << /S /J#61vaScript /J#53 (app.alert\\(1\\)) >> endobj
+                    trailer << /Root 1 0 R /Size 5 >>
+                    %%EOF
+                    """;
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", raw.getBytes(StandardCharsets.US_ASCII))))
+            var upload = file("contratto.pdf", raw.getBytes(StandardCharsets.US_ASCII));
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(UnsafeFileException.class);
-            verify(securityEvents).record(eq(SecurityEvents.Type.UNSAFE_UPLOAD), eq("pdf active content: JS"));
+            verify(securityEvents).recordEvent(SecurityEvents.Type.UNSAFE_UPLOAD, "pdf active content: JS");
         }
 
         @Test
@@ -302,10 +314,11 @@ class UploadChecksTest {
         private void refused(Consumer<PDDocument> edit, String found) {
             byte[] pdf = TestUploads.pdf(edit);
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", pdf)))
+            var upload = file("contratto.pdf", pdf);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(UnsafeFileException.class)
                     .hasMessageContaining("contenuti attivi");
-            verify(securityEvents).record(SecurityEvents.Type.UNSAFE_UPLOAD, "pdf active content: " + found);
+            verify(securityEvents).recordEvent(SecurityEvents.Type.UNSAFE_UPLOAD, "pdf active content: " + found);
         }
     }
 
@@ -366,10 +379,11 @@ class UploadChecksTest {
         void aFileTheAntivirusRecognisesIsRefusedAndRecorded() {
             when(scanner.scan(any())).thenReturn(Optional.of("Win.Test.EICAR_HDB-1"));
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", TestUploads.pdf())))
+            var upload = file("contratto.pdf", TestUploads.pdf());
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(UnsafeFileException.class)
                     .hasMessage("Il file è stato rifiutato dall'antivirus");
-            verify(securityEvents).record(SecurityEvents.Type.UNSAFE_UPLOAD, "pdf malware: Win.Test.EICAR_HDB-1");
+            verify(securityEvents).recordEvent(SecurityEvents.Type.UNSAFE_UPLOAD, "pdf malware: Win.Test.EICAR_HDB-1");
         }
 
         @Test
@@ -377,7 +391,8 @@ class UploadChecksTest {
             when(scanner.scan(any())).thenReturn(Optional.of("Pdf.Exploit.Test"));
             byte[] garbage = "%PDF-1.7\nnot really a pdf".getBytes(StandardCharsets.US_ASCII);
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", garbage)))
+            var upload = file("contratto.pdf", garbage);
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(UnsafeFileException.class);
         }
 
@@ -385,20 +400,23 @@ class UploadChecksTest {
         void everyKindIsScanned() {
             when(scanner.scan(any())).thenReturn(Optional.of("Sig"));
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", "<x/>".getBytes(StandardCharsets.UTF_8))))
+            var upload = file("fattura.xml", "<x/>".getBytes(StandardCharsets.UTF_8));
+            assertThatThrownBy(() -> checks.fatturaPa(upload))
                     .isInstanceOf(UnsafeFileException.class);
-            assertThatThrownBy(() -> checks.xlsx(file("contratti.xlsx", xlsx()))).isInstanceOf(UnsafeFileException.class);
-            verify(securityEvents).record(SecurityEvents.Type.UNSAFE_UPLOAD, "xml malware: Sig");
-            verify(securityEvents).record(SecurityEvents.Type.UNSAFE_UPLOAD, "xlsx malware: Sig");
+            var upload2 = file("contratti.xlsx", xlsx());
+            assertThatThrownBy(() -> checks.xlsx(upload2)).isInstanceOf(UnsafeFileException.class);
+            verify(securityEvents).recordEvent(SecurityEvents.Type.UNSAFE_UPLOAD, "xml malware: Sig");
+            verify(securityEvents).recordEvent(SecurityEvents.Type.UNSAFE_UPLOAD, "xlsx malware: Sig");
         }
 
         @Test
         void noAnswerFromTheAntivirusRefusesTheFileWithoutRecordingAnAttack() {
             when(scanner.scan(any())).thenThrow(new MalwareScanUnavailableException("down", null));
 
-            assertThatThrownBy(() -> checks.pdf(file("contratto.pdf", TestUploads.pdf())))
+            var upload = file("contratto.pdf", TestUploads.pdf());
+            assertThatThrownBy(() -> checks.pdf(upload))
                     .isInstanceOf(MalwareScanUnavailableException.class);
-            verify(securityEvents, never()).record(any(), any());
+            verify(securityEvents, never()).recordEvent(any(), any());
         }
     }
 
@@ -419,7 +437,8 @@ class UploadChecksTest {
         @ParameterizedTest
         @ValueSource(strings = {"not xml", "{\"json\":true}", "   ", "%PDF-1.4"})
         void contentThatIsNotXmlIsRefused(String content) {
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", content.getBytes(StandardCharsets.UTF_8))))
+            var upload = file("fattura.xml", content.getBytes(StandardCharsets.UTF_8));
+            assertThatThrownBy(() -> checks.fatturaPa(upload))
                     .hasMessage(NOT_AN_INVOICE);
             verifyNoInteractions(scanner);
         }
@@ -428,13 +447,15 @@ class UploadChecksTest {
         void xmlStartingTooFarIntoTheFileIsRefused() {
             byte[] late = (" ".repeat(1024) + "<x/>").getBytes(StandardCharsets.UTF_8);
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", late))).hasMessage(NOT_AN_INVOICE);
+            var upload = file("fattura.xml", late);
+            assertThatThrownBy(() -> checks.fatturaPa(upload)).hasMessage(NOT_AN_INVOICE);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"fattura.txt", "fattura.html", "fattura.svg", "fattura.p7s"})
         void anotherExtensionIsRefused(String name) {
-            assertThatThrownBy(() -> checks.fatturaPa(file(name, "<x/>".getBytes(StandardCharsets.UTF_8))))
+            var upload = file(name, "<x/>".getBytes(StandardCharsets.UTF_8));
+            assertThatThrownBy(() -> checks.fatturaPa(upload))
                     .hasMessage(NOT_AN_INVOICE);
         }
 
@@ -453,14 +474,16 @@ class UploadChecksTest {
         void signedFileWithoutXmlInsideIsRefused() throws Exception {
             byte[] p7m = SignedXml.p7m("%PDF-1.4".getBytes(StandardCharsets.UTF_8), true);
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml.p7m", p7m))).hasMessage(NOT_AN_INVOICE);
+            var upload = file("fattura.xml.p7m", p7m);
+            assertThatThrownBy(() -> checks.fatturaPa(upload)).hasMessage(NOT_AN_INVOICE);
         }
 
         @Test
         void unreadableSignedFileIsRefused() {
             byte[] fake = "non firmato".getBytes(StandardCharsets.UTF_8);
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml.p7m", fake))).hasMessage(SignedInvoices.UNREADABLE);
+            var upload = file("fattura.xml.p7m", fake);
+            assertThatThrownBy(() -> checks.fatturaPa(upload)).hasMessage(SignedInvoices.UNREADABLE);
         }
 
         @Test
@@ -468,7 +491,8 @@ class UploadChecksTest {
             byte[] huge = new byte[(int) UploadChecks.MAX_XML_BYTES + 1];
             huge[0] = '<';
 
-            assertThatThrownBy(() -> checks.fatturaPa(file("fattura.xml", huge))).hasMessage("Il file supera il limite di 5 MB");
+            var upload = file("fattura.xml", huge);
+            assertThatThrownBy(() -> checks.fatturaPa(upload)).hasMessage("Il file supera il limite di 5 MB");
         }
     }
 
@@ -485,14 +509,16 @@ class UploadChecksTest {
         @ParameterizedTest
         @ValueSource(strings = {"contratti.xls", "contratti.csv", "contratti.xlsm", "contratti.zip"})
         void anotherExtensionIsRefused(String name) {
-            assertThatThrownBy(() -> checks.xlsx(file(name, xlsx()))).hasMessage("Sono supportati solo file .xlsx");
+            var upload = file(name, xlsx());
+            assertThatThrownBy(() -> checks.xlsx(upload)).hasMessage("Sono supportati solo file .xlsx");
         }
 
         @Test
         void anOldBinaryXlsCalledXlsxIsRefused() {
             byte[] ole2 = {(byte) 0xD0, (byte) 0xCF, 0x11, (byte) 0xE0, (byte) 0xA1, (byte) 0xB1, 0x1A, (byte) 0xE1};
 
-            assertThatThrownBy(() -> checks.xlsx(file("contratti.xlsx", ole2))).hasMessage("Sono supportati solo file .xlsx");
+            var upload = file("contratti.xlsx", ole2);
+            assertThatThrownBy(() -> checks.xlsx(upload)).hasMessage("Sono supportati solo file .xlsx");
             verifyNoInteractions(scanner);
         }
 
@@ -500,7 +526,8 @@ class UploadChecksTest {
         void overFiveMegabytesIsRefused() {
             byte[] huge = new byte[(int) UploadChecks.MAX_XLSX_BYTES + 1];
 
-            assertThatThrownBy(() -> checks.xlsx(file("contratti.xlsx", huge))).hasMessage("Il file supera il limite di 5 MB");
+            var upload = file("contratti.xlsx", huge);
+            assertThatThrownBy(() -> checks.xlsx(upload)).hasMessage("Il file supera il limite di 5 MB");
         }
 
         @Test
@@ -603,9 +630,11 @@ class UploadChecksTest {
         void clamAvDownIsThrownNotCalledClean() {
             when(scanner.scan(any())).thenThrow(new MalwareScanUnavailableException("down", null));
 
-            assertThatThrownBy(() -> checks.recheckPdf(TestUploads.pdf()))
+            var upload = TestUploads.pdf();
+            assertThatThrownBy(() -> checks.recheckPdf(upload))
                     .isInstanceOf(MalwareScanUnavailableException.class);
-            assertThatThrownBy(() -> checks.recheckFatturaPa("<a/>".getBytes(StandardCharsets.UTF_8)))
+            var upload2 = "<a/>".getBytes(StandardCharsets.UTF_8);
+            assertThatThrownBy(() -> checks.recheckFatturaPa(upload2))
                     .isInstanceOf(MalwareScanUnavailableException.class);
         }
 

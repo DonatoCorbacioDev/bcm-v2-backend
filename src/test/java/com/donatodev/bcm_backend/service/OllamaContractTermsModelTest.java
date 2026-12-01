@@ -27,11 +27,12 @@ import org.springframework.web.client.ResourceAccessException;
 
 import com.donatodev.bcm_backend.dto.ContractTermsDTO.Field;
 import com.donatodev.bcm_backend.service.ContractTermsGuards.ModelAnswer;
-import com.donatodev.bcm_backend.service.ContractTermsModel.ContractTermsModelException;
 
 /** The Ollama request as measured in the research, and how its answers and failures are read. No Ollama runs here. */
 @DisplayName("OllamaContractTermsModel")
 class OllamaContractTermsModelTest {
+
+    private static final List<String> PASSAGES = List.of("testo");
 
     private final OllamaApi api = mock(OllamaApi.class);
     private final OllamaContractTermsModel model = new OllamaContractTermsModel(api, "qwen3:4b", "30m");
@@ -68,7 +69,7 @@ class OllamaContractTermsModelTest {
 
         Map<Field, ModelAnswer> answers = model.read(List.of("testo"));
 
-        assertThat(answers.get(Field.AUTO_RENEW)).isEqualTo(new ModelAnswer("found", "true", null, "si rinnova tacitamente"));
+        assertThat(answers).containsEntry(Field.AUTO_RENEW, new ModelAnswer("found", "true", null, "si rinnova tacitamente"));
         assertThat(answers.get(Field.NOTICE_DAYS).value()).isEqualTo("60");
         assertThat(answers.get(Field.END_DATE).status()).isEqualTo("absent");
         assertThat(answers).doesNotContainKey(Field.START_DATE);
@@ -78,11 +79,11 @@ class OllamaContractTermsModelTest {
     @DisplayName("an answer that is not the JSON asked for is a bad answer, never a guess")
     void badAnswer() {
         when(api.chat(any())).thenReturn(answer("Il preavviso è di 60 giorni."));
-        assertThatThrownBy(() -> model.read(List.of("testo")))
+        assertThatThrownBy(() -> model.read(PASSAGES))
                 .isInstanceOf(ContractTermsModelException.class).extracting("code").isEqualTo("bad_answer");
 
         when(api.chat(any())).thenReturn(answer(""));
-        assertThatThrownBy(() -> model.read(List.of("testo")))
+        assertThatThrownBy(() -> model.read(PASSAGES))
                 .isInstanceOf(ContractTermsModelException.class).extracting("code").isEqualTo("bad_answer");
     }
 

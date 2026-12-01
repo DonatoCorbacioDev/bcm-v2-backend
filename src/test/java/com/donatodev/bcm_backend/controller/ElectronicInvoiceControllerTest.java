@@ -58,6 +58,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -430,7 +431,7 @@ class ElectronicInvoiceControllerTest {
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .post("/contracts/" + contractId + "/invoices/" + uid(1) + "/match/confirm"))
                     .andExpect(status().isOk());
-            org.mockito.Mockito.verify(electronicInvoiceService).confirmMatch(any(UUID.class), any(UUID.class), any());
+            verify(electronicInvoiceService).confirmMatch(any(UUID.class), any(UUID.class), any());
         }
 
         @Test
@@ -474,7 +475,7 @@ class ElectronicInvoiceControllerTest {
             mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
                             .post("/contracts/" + contractId + "/invoices/" + uid(1) + "/match/reject"))
                     .andExpect(status().isOk());
-            org.mockito.Mockito.verify(electronicInvoiceService).rejectMatch(any(UUID.class), any(UUID.class));
+            verify(electronicInvoiceService).rejectMatch(any(UUID.class), any(UUID.class));
         }
     }
 

@@ -320,8 +320,8 @@ class PdfBoxServiceTest {
             ArgumentCaptor<BufferedImage> image = ArgumentCaptor.forClass(BufferedImage.class);
             verify(ocrService).extractText(image.capture());
             // 595 x 842 pt at 200/72: about 1653 x 2339 pixels.
-            assertEquals(1653, image.getValue().getWidth(), 1);
-            assertEquals(2339, image.getValue().getHeight(), 1);
+            assertEquals(1653, (float) image.getValue().getWidth(), 1);
+            assertEquals(2339, (float) image.getValue().getHeight(), 1);
         }
 
         @Test

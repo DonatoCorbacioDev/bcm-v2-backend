@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,8 @@ class StorageQuotaServiceTest {
     @DisplayName("a file that would take the organization past its quota is refused, saying how much is used")
     void refused() {
         organization(SubscriptionTier.FREE, 200 * MB, 45 * MB);
-        assertThatThrownBy(() -> quota.requireRoom(uid(1), 10 * MB))
+        UUID org = uid(1);
+        assertThatThrownBy(() -> quota.requireRoom(org, 10 * MB))
                 .isInstanceOf(TierLimitExceededException.class)
                 .hasMessageContaining("245 MB su 250 MB");
     }
@@ -67,8 +69,9 @@ class StorageQuotaServiceTest {
     @DisplayName("exactly reaching the quota is allowed; one byte more is not")
     void boundary() {
         organization(SubscriptionTier.FREE, 250 * MB - 100, 0);
-        assertThatCode(() -> quota.requireRoom(uid(1), 100)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> quota.requireRoom(uid(1), 101)).isInstanceOf(TierLimitExceededException.class);
+        UUID org = uid(1);
+        assertThatCode(() -> quota.requireRoom(org, 100)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> quota.requireRoom(org, 101)).isInstanceOf(TierLimitExceededException.class);
     }
 
     @Test

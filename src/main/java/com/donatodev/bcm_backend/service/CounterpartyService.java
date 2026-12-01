@@ -46,7 +46,7 @@ import com.donatodev.bcm_backend.validation.VatNumbers;
 public class CounterpartyService {
 
     /** An Italian VAT number written with its country prefix: "IT" and 11 digits. */
-    private static final Pattern ITALIAN_WITH_PREFIX = Pattern.compile("^IT[0-9]{11}$");
+    private static final Pattern ITALIAN_WITH_PREFIX = Pattern.compile("^IT\\d{11}$");
 
     private static final String COUNTERPARTY_ID_PREFIX = "ID controparte ";
     private static final String NOT_FOUND_SUFFIX = " non trovata";
@@ -99,8 +99,7 @@ public class CounterpartyService {
         UUID managerId = callerIsAdmin() ? null : callerManagerId();
         if (!callerIsAdmin() && managerId == null) {
             // A manager with no profile has no contracts: nothing to add up (fails closed).
-            boolean comparable = counterparty.getType() == CounterpartyType.SUPPLIER
-                    || counterparty.getType() == CounterpartyType.BOTH;
+            boolean comparable = isSupplier(counterparty);
             return new CounterpartyInvoicingSummaryDTO(counterparty.getId(), counterparty.getName(),
                     0, 0.0, 0.0, 0.0, 0L, null, 0.0, comparable);
         }
@@ -125,8 +124,7 @@ public class CounterpartyService {
         // invoiced cover the same period (January to this month), both IVA
         // esclusa: comparing the yearly contract value with the invoices so
         // far made a punctual supplier look -50% in June.
-        boolean comparable = counterparty.getType() == CounterpartyType.SUPPLIER
-                || counterparty.getType() == CounterpartyType.BOTH;
+        boolean comparable = isSupplier(counterparty);
         double invoicedYtd = 0.0;
         double expectedYtd = 0.0;
         double variancePercent = 0.0;
@@ -301,5 +299,10 @@ public class CounterpartyService {
         org.setId(orgId);
         counterparty.setOrganization(org);
         return counterpartiesRepository.save(counterparty);
+    }
+
+    /** A supplier (or both): the only counterparties whose invoices reach BCM. */
+    private static boolean isSupplier(Counterparty counterparty) {
+        return counterparty.getType() == CounterpartyType.SUPPLIER || counterparty.getType() == CounterpartyType.BOTH;
     }
 }

@@ -17,11 +17,12 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.donatodev.bcm_backend.entity.ContractStatus;
+import java.time.Month;
 
 /** The edit-time status rules of docs/BUSINESS_RULES.md, every pair of them. */
 class ContractStatusTransitionsTest {
 
-    private static final LocalDate TODAY = LocalDate.of(2026, 11, 23);
+    private static final LocalDate TODAY = LocalDate.of(2026, Month.NOVEMBER, 23);
 
     @ParameterizedTest(name = "{0} -> {1}: {2}")
     @CsvSource({

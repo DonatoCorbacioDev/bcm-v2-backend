@@ -1,5 +1,6 @@
 package com.donatodev.bcm_backend.auth;
 
+import static com.donatodev.bcm_backend.support.Clocks.waitForNextSecond;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.http.HttpHeaders;
 import java.util.UUID;
@@ -562,7 +563,7 @@ class AuthControllerTest {
         String otherAccess = objectMapper.readTree(otherDevice.getContentAsString()).get("token").asText();
         String thisAccess = objectMapper.readTree(thisDevice.getContentAsString()).get("token").asText();
         // Tokens carry whole seconds: the change must fall in a later second than the logins.
-        Thread.sleep(1100);
+        waitForNextSecond();
 
         MockHttpServletResponse changed = mockMvc.perform(post("/users/me/password")
                 .header("Authorization", "Bearer " + thisAccess)

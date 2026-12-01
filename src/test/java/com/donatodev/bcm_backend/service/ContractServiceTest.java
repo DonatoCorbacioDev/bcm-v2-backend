@@ -727,8 +727,9 @@ class ContractServiceTest {
 
             when(contractsRepository.findByIdAndOrganization_Id(uid(1), TENANT)).thenReturn(Optional.of(existing));
 
+            UUID id = uid(1);
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
-                    () -> contractService.updateContract(uid(1), updateDTO));
+                    () -> contractService.updateContract(id, updateDTO));
 
             assertEquals("Un contratto non può tornare in bozza", refused.getMessage());
             assertEquals(ContractStatus.ACTIVE, existing.getStatus());

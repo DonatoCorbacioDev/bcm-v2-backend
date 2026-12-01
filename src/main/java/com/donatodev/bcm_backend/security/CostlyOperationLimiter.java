@@ -42,6 +42,9 @@ public class CostlyOperationLimiter implements HandlerInterceptor {
         this.heavyPerMinute = heavyPerMinute;
     }
 
+    // Always true by contract: a request over the limit is stopped by the exception,
+    // which GlobalExceptionHandler turns into a 429 with its message.
+    @SuppressWarnings("java:S3516")
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof HandlerMethod method)) {
@@ -56,7 +59,7 @@ public class CostlyOperationLimiter implements HandlerInterceptor {
         boolean llm = costly.value() == CostlyOperation.Cost.LLM;
         String key = "rate-limit:cost:" + (llm ? "llm:" : "heavy:") + username;
         if (!buckets.tryConsume(key, llm ? llmPerMinute : heavyPerMinute)) {
-            securityEvents.record(SecurityEvents.Type.COST_LIMITED, SecurityEvents.operation(method));
+            securityEvents.recordEvent(SecurityEvents.Type.COST_LIMITED, SecurityEvents.operation(method));
             throw new TooManyRequestsException(MESSAGE);
         }
         return true;

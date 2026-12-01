@@ -33,6 +33,7 @@ import com.donatodev.bcm_backend.entity.Users;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.OrganizationRepository;
 import com.donatodev.bcm_backend.repository.UsersRepository;
+import java.time.Month;
 
 @ExtendWith(MockitoExtension.class)
 class WeeklyDigestServiceTest {
@@ -404,9 +405,9 @@ class WeeklyDigestServiceTest {
         @Test
         @DisplayName("counts whole days across a month end: 29 days away is not urgent")
         void countsWholeDays() {
-            LocalDate today = LocalDate.of(2026, 11, 30);
+            LocalDate today = LocalDate.of(2026, Month.NOVEMBER, 30);
             String html = weeklyDigestService.buildHtmlBody("Acme", today,
-                    List.of(contract("C-2", "Rossi", LocalDate.of(2026, 12, 29))));
+                    List.of(contract("C-2", "Rossi", LocalDate.of(2026, Month.DECEMBER, 29))));
 
             assertThat(html).doesNotContain("class='badge-urgent'").contains("class='badge-normal'")
                     .doesNotContain("Contratti critici");

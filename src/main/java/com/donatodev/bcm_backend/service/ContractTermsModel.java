@@ -27,22 +27,4 @@ public interface ContractTermsModel {
      * @throws ContractTermsModelException when the model cannot be reached or does not answer in time
      */
     Map<Field, ModelAnswer> read(List<String> passages);
-
-    /** The model could not give an answer: the reading is marked failed, never retried in a loop. */
-    class ContractTermsModelException extends RuntimeException {
-
-        private static final long serialVersionUID = 1L;
-
-        private final String code;
-
-        public ContractTermsModelException(String code, Throwable cause) {
-            super(code, cause);
-            this.code = code;
-        }
-
-        /** A short code for the record ("timeout", "unreachable", "bad_answer"), never contract text. */
-        public String code() {
-            return code;
-        }
-    }
 }

@@ -432,9 +432,9 @@ class CounterpartyServiceTest {
             assertEquals(100.0, result.contractedValue());
             assertEquals(2L, result.invoiceCount());
             assertEquals(80.0, result.invoicedYtd());
-            org.mockito.Mockito.verify(contractsRepository, org.mockito.Mockito.never()).countActiveContractsByCounterpartyId(any());
-            org.mockito.Mockito.verify(contractsRepository, org.mockito.Mockito.never()).sumActiveAnnualValueByCounterpartyId(any());
-            org.mockito.Mockito.verify(invoiceRepository, org.mockito.Mockito.never()).countByContractCounterpartyId(any());
+            verify(contractsRepository, never()).countActiveContractsByCounterpartyId(any());
+            verify(contractsRepository, never()).sumActiveAnnualValueByCounterpartyId(any());
+            verify(invoiceRepository, never()).countByContractCounterpartyId(any());
         }
 
         @Test
@@ -486,8 +486,9 @@ class CounterpartyServiceTest {
             Counterparty ferri = Counterparty.builder().id(uid(7)).name("Ferri & Associati S.r.l.").vatNumber("01234567890").build();
             when(repository.findAllByOrganizationId(TENANT)).thenReturn(List.of(ferri));
 
+            var sameVat = withVat(null, "Ferri srl", "it 0123 4567 890");
             DuplicateCounterpartyException ex = assertThrows(DuplicateCounterpartyException.class,
-                    () -> service.createCounterparty(withVat(null, "Ferri srl", "it 0123 4567 890")));
+                    () -> service.createCounterparty(sameVat));
 
             assertEquals("Esiste già «Ferri & Associati S.r.l.» con questa partita IVA.", ex.getMessage());
             verify(repository, never()).save(any());
@@ -514,8 +515,9 @@ class CounterpartyServiceTest {
             when(repository.findByIdAndOrganizationId(uid(8), TENANT)).thenReturn(Optional.of(rossi));
             when(repository.findAllByOrganizationId(TENANT)).thenReturn(List.of(ferri, rossi));
 
-            assertThrows(DuplicateCounterpartyException.class,
-                    () -> service.updateCounterparty(uid(8), withVat(uid(8), "Rossi", "IT01234567890")));
+            UUID rossiId = uid(8);
+            var ferriVat = withVat(rossiId, "Rossi", "IT01234567890");
+            assertThrows(DuplicateCounterpartyException.class, () -> service.updateCounterparty(rossiId, ferriVat));
             verify(repository, never()).save(any());
         }
 

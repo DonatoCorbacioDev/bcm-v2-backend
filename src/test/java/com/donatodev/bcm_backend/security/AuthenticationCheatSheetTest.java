@@ -1,5 +1,6 @@
 package com.donatodev.bcm_backend.security;
 
+import static com.donatodev.bcm_backend.support.Clocks.waitForNextSecond;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
@@ -158,7 +159,7 @@ class AuthenticationCheatSheetTest {
     void logoutEndsTheAccessToken() throws Exception {
         Users user = user(name(), PASSWORD);
         MockHttpServletResponse session = login(user.getUsername());
-        Thread.sleep(1100); // tokens carry whole seconds
+        waitForNextSecond(); // tokens carry whole seconds
 
         mvc.perform(post("/auth/logout").cookie(cookie(refreshCookie(session)))).andExpect(status().isNoContent());
 
@@ -173,7 +174,7 @@ class AuthenticationCheatSheetTest {
         Users user = user(name(), PASSWORD);
         String stolen = refreshCookie(login(user.getUsername()));
         MockHttpServletResponse owner = refresh(stolen).andExpect(status().isOk()).andReturn().getResponse();
-        Thread.sleep(1100);
+        waitForNextSecond();
 
         refresh(stolen).andExpect(status().isUnauthorized());
 
@@ -231,7 +232,7 @@ class AuthenticationCheatSheetTest {
         }
         MockHttpServletResponse first = login(DEMO);
         MockHttpServletResponse second = login(DEMO);
-        Thread.sleep(1100);
+        waitForNextSecond();
 
         mvc.perform(post("/auth/logout").cookie(cookie(refreshCookie(first)))).andExpect(status().isNoContent());
         refresh(refreshCookie(first)).andExpect(status().isUnauthorized());

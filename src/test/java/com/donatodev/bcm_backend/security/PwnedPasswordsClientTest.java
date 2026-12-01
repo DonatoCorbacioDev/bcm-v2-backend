@@ -23,9 +23,11 @@ class PwnedPasswordsClientTest {
     @Test
     @DisplayName("a suffix listed with a count is leaked; a padding line (count 0) or no line is not")
     void readsTheRange() {
-        String body = "1E4C9B93F3F0682250B6CF8331B7EE68FD8:9659365\r\n"
-                + "011053FD0102E94D6AE2F8B83D76FAF94F6:1\r\n"
-                + "00000000000000000000000000000000000:0\r\n";
+        String body = """
+                1E4C9B93F3F0682250B6CF8331B7EE68FD8:9659365\r
+                011053FD0102E94D6AE2F8B83D76FAF94F6:1\r
+                00000000000000000000000000000000000:0\r
+                """;
         assertThat(PwnedPasswordsClient.listsSuffix(body, "1E4C9B93F3F0682250B6CF8331B7EE68FD8")).isTrue();
         assertThat(PwnedPasswordsClient.listsSuffix(body, "00000000000000000000000000000000000")).isFalse();
         assertThat(PwnedPasswordsClient.listsSuffix(body, "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF")).isFalse();

@@ -163,6 +163,11 @@ public class UserService {
 	 */
 	@Transactional
 	public Users registerUser(UserDTO dto) {
+		return register(dto);
+	}
+
+	// Shared by the public methods, so one never calls another through "this" (bypassing the proxy).
+	private Users register(UserDTO dto) {
 		UUID orgId = TenantContext.require();
 		// An account with a password chosen by whoever creates it, an administrator's
 		// included: the creator's password first (OWASP ASVS 7.5.1), as for setting
@@ -208,7 +213,7 @@ public class UserService {
 	 */
 	@Transactional
 	public UserDTO createUser(UserDTO dto) {
-		Users user = registerUser(dto);
+		Users user = register(dto);
 		return userMapper.toDTO(user);
 	}
 
@@ -304,6 +309,10 @@ public class UserService {
 	 */
 	@Transactional
 	public void updatePassword(Users user, String newPassword) {
+		setPassword(user, newPassword);
+	}
+
+	private void setPassword(Users user, String newPassword) {
 		requireStrong(newPassword, user.getUsername(), user.getOrganization(), user.getManager());
 		user.setPasswordHash(passwordEncoder.encode(newPassword));
 		usersRepository.save(user);
@@ -322,7 +331,7 @@ public class UserService {
 	public void resetPassword(Users user, String newPassword) {
 		user.setFailedLoginAttempts(0);
 		user.setLockedUntil(null);
-		updatePassword(user, newPassword);
+		setPassword(user, newPassword);
 		auditLogService.saveAboutUser("PASSWORD_RESET", user, "via emailed link");
 	}
 
@@ -366,7 +375,7 @@ public class UserService {
 		if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
 			throw new IllegalArgumentException("La password attuale non è corretta");
 		}
-		updatePassword(user, newPassword);
+		setPassword(user, newPassword);
 		auditLogService.saveAboutUser("PASSWORD_CHANGED", user, null);
 	}
 
@@ -425,7 +434,7 @@ public class UserService {
 				.stream()
 				.map(t -> new PendingInviteDTO(t.getId(), t.getUsername(),
 						managersRepository.findByIdAndOrganizationId(t.getManagerId(), orgId)
-								.map(m -> (String.valueOf(m.getFirstName()) + " " + String.valueOf(m.getLastName())).trim())
+								.map(m -> (m.getFirstName() + " " + m.getLastName()).trim())
 								.orElse(""),
 						t.getExpiryDate()))
 				.toList();
@@ -556,23 +565,9 @@ public class UserService {
 			requireMaySetPasswordOf(user);
 		}
 
-		if (username != null && !username.isBlank()) {
-			if (!username.equals(user.getUsername()) && usersRepository.existsByUsername(username)) {
-				throw new IllegalArgumentException("Username già esistente.");
-			}
-			user.setUsername(username);
-		}
-
-		Roles newRole = null;
-		if (role != null && !role.isBlank()) {
-			newRole = rolesRepository.findByRole(role)
-					.orElseThrow(() -> new IllegalArgumentException("Ruolo non trovato: " + role));
-		}
-		Managers newManager = null;
-		if (managerId != null) {
-			newManager = findManagerInScope(managerId)
-					.orElseThrow(() -> new IllegalArgumentException("ID manager non trovato"));
-		}
+		renameIfAsked(user, username);
+		Roles newRole = roleOrNull(role);
+		Managers newManager = managerOrNull(managerId);
 		boolean managerChanged = newManager != null && !sameManager(user.getManager(), newManager);
 		boolean roleChanged = newRole != null && !java.util.Objects.equals(roleName(user.getRole()), roleName(newRole));
 		requireMayHandOver(user, managerChanged, roleChanged,
@@ -598,6 +593,35 @@ public class UserService {
 			sessionRevocationService.credentialsChanged(saved);
 		}
 		return saved;
+	}
+
+	/** A new username, when one is given: never one another account already has. */
+	private void renameIfAsked(Users user, String username) {
+		if (username == null || username.isBlank()) {
+			return;
+		}
+		if (!username.equals(user.getUsername()) && usersRepository.existsByUsername(username)) {
+			throw new IllegalArgumentException("Username già esistente.");
+		}
+		user.setUsername(username);
+	}
+
+	/** The role asked for, or null when none is: an unknown name is refused. */
+	private Roles roleOrNull(String role) {
+		if (role == null || role.isBlank()) {
+			return null;
+		}
+		return rolesRepository.findByRole(role)
+				.orElseThrow(() -> new IllegalArgumentException("Ruolo non trovato: " + role));
+	}
+
+	/** The manager asked for, within the caller's organization, or null when none is. */
+	private Managers managerOrNull(UUID managerId) {
+		if (managerId == null) {
+			return null;
+		}
+		return findManagerInScope(managerId)
+				.orElseThrow(() -> new IllegalArgumentException("ID manager non trovato"));
 	}
 
 	/**

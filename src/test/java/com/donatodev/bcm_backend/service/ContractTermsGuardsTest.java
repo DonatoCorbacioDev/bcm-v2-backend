@@ -158,6 +158,10 @@ class ContractTermsGuardsTest {
             assertThat(ContractTermsPassages.unfilledTemplate(template)).isTrue();
             assertThat(ContractTermsGuards.agreement(rules, model, template)).isEmpty();
             assertThat(ContractTermsPassages.unfilledTemplate(TEXT)).isFalse();
+            // A PDF can hold any text: a very long row of dots must not slow the check down (no backtracking).
+            String dots = "Il contratto si rinnova tacitamente " + ".".repeat(100_000) + " fine";
+            org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(1),
+                    () -> assertThat(ContractTermsPassages.unfilledTemplate(dots)).isFalse());
             assertThat(ContractTermsPassages.unfilledTemplate("Indice. 5. Durata e rinnovo ................ 4 " + TEXT)).isFalse();
         }
 

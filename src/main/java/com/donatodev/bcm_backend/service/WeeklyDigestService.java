@@ -33,6 +33,11 @@ import com.donatodev.bcm_backend.repository.UsersRepository;
 public class WeeklyDigestService {
 
     private static final Logger logger = LoggerFactory.getLogger(WeeklyDigestService.class);
+    // The pieces every table of the email shares.
+    private static final String TABLE_HEAD_START = "<table><thead><tr>";
+    private static final String TABLE_BODY_START = "</tr></thead><tbody>";
+    private static final String ROW_END = "</tr>";
+    private static final String TABLE_END = "</tbody></table>";
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int EXPIRY_WINDOW_DAYS = 30;
     private static final int MAX_ROWS = 5;
@@ -211,9 +216,9 @@ public class WeeklyDigestService {
             sb.append("<p class='empty'>Nessun contratto in scadenza nei prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni.</p>");
             return;
         }
-        sb.append("<table><thead><tr>")
+        sb.append(TABLE_HEAD_START)
           .append("<th>Contratto</th><th>Controparte</th><th>Scadenza</th><th>Urgenza</th>")
-          .append("</tr></thead><tbody>");
+          .append(TABLE_BODY_START);
         for (Contracts c : expiring.stream().limit(MAX_ROWS).toList()) {
             // Whole days: Period.getDays() would give 1 for "1 month and 1 day".
             long daysLeft = ChronoUnit.DAYS.between(today, c.getEndDate());
@@ -222,9 +227,9 @@ public class WeeklyDigestService {
               .append("<td>").append(escapeHtml(c.getCounterparty().getName())).append(CLOSE_TD)
               .append("<td>").append(c.getEndDate().format(DATE_FMT)).append(CLOSE_TD)
               .append("<td><span class='").append(urgencyBadge(daysLeft)).append("'>").append(urgencyLabel(daysLeft)).append("</span>").append(CLOSE_TD)
-              .append("</tr>");
+              .append(ROW_END);
         }
-        sb.append("</tbody></table>");
+        sb.append(TABLE_END);
         if (expiring.size() > MAX_ROWS) {
             sb.append("<p style='font-size:12px;color:#6b7280;margin-top:8px'>")
               .append("+ ").append(expiring.size() - MAX_ROWS)
@@ -239,9 +244,9 @@ public class WeeklyDigestService {
         sb.append("<div class='section-title'>Ultimo giorno per disdire (prossimi ").append(EXPIRY_WINDOW_DAYS).append(" giorni)</div>")
           .append("<p style='font-size:13px;color:#4b5563;margin:0 0 10px'>Se la disdetta non arriva entro quel giorno,"
                   + " il contratto si rinnova da solo.</p>")
-          .append("<table><thead><tr>")
+          .append(TABLE_HEAD_START)
           .append("<th>Contratto</th><th>Controparte</th><th>Disdici entro</th><th>Mancano</th>")
-          .append("</tr></thead><tbody>");
+          .append(TABLE_BODY_START);
         for (Contracts c : notice.stream().limit(MAX_ROWS).toList()) {
             long daysLeft = ChronoUnit.DAYS.between(today, c.noticeDeadline());
             String left;
@@ -257,9 +262,9 @@ public class WeeklyDigestService {
               .append("<td>").append(escapeHtml(c.getCounterparty().getName())).append(CLOSE_TD)
               .append("<td style='font-weight:600'>").append(c.noticeDeadline().format(DATE_FMT)).append(CLOSE_TD)
               .append("<td><span class='").append(urgencyBadge(daysLeft)).append("'>").append(left).append("</span>").append(CLOSE_TD)
-              .append("</tr>");
+              .append(ROW_END);
         }
-        sb.append("</tbody></table>");
+        sb.append(TABLE_END);
         if (notice.size() > MAX_ROWS) {
             sb.append("<p style='font-size:12px;color:#6b7280;margin-top:8px'>")
               .append("+ ").append(notice.size() - MAX_ROWS)
@@ -276,9 +281,9 @@ public class WeeklyDigestService {
             return;
         }
         sb.append("<div class='section-title'>Contratti critici (&le;7 giorni alla scadenza)</div>")
-          .append("<table><thead><tr>")
+          .append(TABLE_HEAD_START)
           .append("<th>Contratto</th><th>Controparte</th><th>Progetto</th><th>Scadenza</th>")
-          .append("</tr></thead><tbody>");
+          .append(TABLE_BODY_START);
         for (Contracts c : critical) {
             String project = c.getProjectName() != null ? c.getProjectName() : "—";
             sb.append("<tr>")
@@ -286,9 +291,9 @@ public class WeeklyDigestService {
               .append("<td>").append(escapeHtml(c.getCounterparty().getName())).append(CLOSE_TD)
               .append("<td>").append(escapeHtml(project)).append(CLOSE_TD)
               .append("<td style='color:#991b1b;font-weight:600'>").append(c.getEndDate().format(DATE_FMT)).append(CLOSE_TD)
-              .append("</tr>");
+              .append(ROW_END);
         }
-        sb.append("</tbody></table>");
+        sb.append(TABLE_END);
     }
 
     private static String urgencyBadge(long daysLeft) {

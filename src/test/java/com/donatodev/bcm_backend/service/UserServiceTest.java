@@ -29,7 +29,6 @@ import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.contains;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import static org.mockito.Mockito.never;
@@ -57,6 +56,8 @@ import com.donatodev.bcm_backend.repository.ManagersRepository;
 import com.donatodev.bcm_backend.repository.RolesRepository;
 import com.donatodev.bcm_backend.repository.UsersRepository;
 import com.donatodev.bcm_backend.util.TokenHash;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
 
 
 /**
@@ -445,7 +446,7 @@ class UserServiceTest {
             Users user = Users.builder().id(uid(1)).username("bob").passwordHash("h").role(managerRole).build();
             when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(user));
             when(rolesRepository.findByRole("ADMIN")).thenReturn(Optional.of(adminRole));
-            org.mockito.Mockito.doThrow(new com.donatodev.bcm_backend.exception.ReauthenticationRequiredException("x"))
+            doThrow(new com.donatodev.bcm_backend.exception.ReauthenticationRequiredException("x"))
                     .when(reauthenticationService).require();
 
             UUID id = uid(1);
@@ -475,7 +476,7 @@ class UserServiceTest {
         @Test
         @DisplayName("Creating a user with a password asks the creator's password again")
         void createUserAsksPassword() {
-            org.mockito.Mockito.doThrow(new com.donatodev.bcm_backend.exception.ReauthenticationRequiredException("x"))
+            doThrow(new com.donatodev.bcm_backend.exception.ReauthenticationRequiredException("x"))
                     .when(reauthenticationService).require();
             UserDTO dto = new UserDTO(null, "newbie", "Faro-Mareggiata-58", uid(2), uid(3), null, null);
 
@@ -959,7 +960,7 @@ class UserServiceTest {
             Managers manager = Managers.builder().id(uid(1)).email("manager@company.com").build();
             when(usersRepository.existsByUsername("giorgio@example.com")).thenReturn(false);
             when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
-            org.mockito.Mockito.doThrow(new com.donatodev.bcm_backend.exception.EmailSendingException("down", null))
+            doThrow(new com.donatodev.bcm_backend.exception.EmailSendingException("down", null))
                     .when(emailService).sendInviteEmail(any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt());
 
             Users admin = new Users();
@@ -1090,7 +1091,7 @@ class UserServiceTest {
             assertTrue(body.getValue().contains("<strong>giorgio@acme.example</strong>"));
             assertFalse(body.getValue().contains("eliminalo"));
             assertTrue(body.getValue().contains("Acme &amp; Co"));
-            verify(emailService, org.mockito.Mockito.times(1)).sendEmail(any(), any(), any());
+            verify(emailService, times(1)).sendEmail(any(), any(), any());
         }
 
         /**
@@ -1709,8 +1710,10 @@ class UserServiceTest {
             InviteToken accepted = InviteToken.builder().id(uid(42)).used(true).build();
             when(inviteTokenRepository.findByIdInOrganization(uid(42), TENANT)).thenReturn(Optional.of(accepted));
 
-            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(uid(41)));
-            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(uid(42)));
+            UUID missing = uid(41);
+            UUID alreadyAccepted = uid(42);
+            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(missing));
+            assertThrows(UserNotFoundException.class, () -> userService.cancelInvite(alreadyAccepted));
             verify(inviteTokenRepository, never()).delete(any());
         }
     }

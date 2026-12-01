@@ -59,14 +59,14 @@ public class SecurityConfig {
                 // CSRF disabled: every authenticated request still relies on the
                 // Authorization header (Bearer access token), which the browser
                 // never attaches automatically — that's what actually rules out CSRF.
-                // The only cookie in play is the HttpOnly refresh_token (see
-                // RefreshCookieFactory), scoped to /auth and SameSite=Strict, so the
-                // browser sends it only from this site; its two endpoints, refresh
+                // The only cookie in play is the HttpOnly refresh token, set by
+                // RefreshCookieFactory, scoped to /auth and SameSite=Strict, so the
+                // browser sends it only from this site. Its two endpoints, refresh
                 // and logout, are never reached from another origin, another
-                // subdomain included: CORS answers 403 to a foreign Origin (CorsConfig;
-                // OWASP CSRF Prevention, origin verification; tested in
-                // AuthControllerTest). CodeQL's java/spring-disabled-csrf-protection is
-                // accepted for this reason (.github/workflows/codeql.yml).
+                // subdomain included: CORS answers 403 to a foreign Origin, as set in
+                // CorsConfig and tested in AuthControllerTest (OWASP CSRF Prevention,
+                // origin verification). The CodeQL rule on disabled CSRF protection is
+                // accepted for this reason, in the CodeQL workflow.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth

@@ -45,7 +45,7 @@ class JwtInvalidTokenEventTest {
 
         MockFilterChain chain = run("not-ours");
 
-        verify(events).record(eq(SecurityEvents.Type.INVALID_TOKEN), contains("GET /auth/me | SignatureException"));
+        verify(events).recordEvent(eq(SecurityEvents.Type.INVALID_TOKEN), contains("GET /auth/me | SignatureException"));
         org.assertj.core.api.Assertions.assertThat(chain.getRequest()).isNotNull();
     }
 
@@ -56,7 +56,7 @@ class JwtInvalidTokenEventTest {
 
         run("garbage");
 
-        verify(events).record(eq(SecurityEvents.Type.INVALID_TOKEN), contains("MalformedJwtException"));
+        verify(events).recordEvent(eq(SecurityEvents.Type.INVALID_TOKEN), contains("MalformedJwtException"));
     }
 
     @Test
@@ -66,7 +66,7 @@ class JwtInvalidTokenEventTest {
 
         MockFilterChain chain = run("old");
 
-        verify(events, never()).record(any(), any());
+        verify(events, never()).recordEvent(any(), any());
         org.assertj.core.api.Assertions.assertThat(chain.getRequest()).isNotNull();
     }
 

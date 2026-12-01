@@ -31,6 +31,8 @@ import com.donatodev.bcm_backend.exception.AmbiguousUsernameException;
 import com.donatodev.bcm_backend.jwt.JwtUtils;
 import com.donatodev.bcm_backend.repository.UsersRepository;
 import com.donatodev.bcm_backend.service.RefreshTokenService;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 /**
  * Unit tests for {@link AuthService}.
@@ -119,7 +121,7 @@ class AuthServiceTest {
                     assertThrows(BadCredentialsException.class, () -> authService.authenticate("ghost", "password"));
             assertEquals("Nome utente o password non validi", ex.getMessage());
             // As long as a real check, so the timing does not tell the name is unknown.
-            org.mockito.Mockito.verify(passwordEncoder).matches("password", "dummy-hash");
+            verify(passwordEncoder).matches("password", "dummy-hash");
             org.mockito.Mockito.verifyNoInteractions(loginAttemptMonitor);
         }
 
@@ -324,8 +326,8 @@ class AuthServiceTest {
 
             assertEquals(3, user.getFailedLoginAttempts());
             assertEquals(null, user.getLockedUntil());
-            org.mockito.Mockito.verify(loginAttemptMonitor).passwordFailed(user);
-            org.mockito.Mockito.verify(loginAttemptMonitor, org.mockito.Mockito.never()).locked(user);
+            verify(loginAttemptMonitor).passwordFailed(user);
+            verify(loginAttemptMonitor, never()).locked(user);
         }
 
         @Test
@@ -347,8 +349,8 @@ class AuthServiceTest {
 
             assertEquals(5, user.getFailedLoginAttempts());
             assertTrue(user.getLockedUntil().isAfter(LocalDateTime.now()));
-            org.mockito.Mockito.verify(loginAttemptMonitor).passwordFailed(user);
-            org.mockito.Mockito.verify(loginAttemptMonitor).locked(user);
+            verify(loginAttemptMonitor).passwordFailed(user);
+            verify(loginAttemptMonitor).locked(user);
         }
 
         @Test
@@ -465,8 +467,8 @@ class AuthServiceTest {
 
             assertThrows(BadCredentialsException.class, () -> authService.authenticate("demo", "wrong"));
             assertEquals(4, demo.getFailedLoginAttempts());
-            org.mockito.Mockito.verify(loginAttemptMonitor).passwordFailed(demo);
-            org.mockito.Mockito.verify(loginAttemptMonitor, org.mockito.Mockito.never()).locked(any());
+            verify(loginAttemptMonitor).passwordFailed(demo);
+            verify(loginAttemptMonitor, never()).locked(any());
 
             // A lock left from before the rule does not keep the visitors out either.
             assertEquals("access", authService.authenticate("demo", "password").tokens().token());

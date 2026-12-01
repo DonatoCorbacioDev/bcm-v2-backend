@@ -5,6 +5,7 @@
 
 package com.donatodev.bcm_backend.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
@@ -42,6 +43,8 @@ import tools.jackson.databind.node.ObjectNode;
  * so a result is always tied to the exact rules and cases it came from.
  */
 @DisplayName("ContractTermsExtractor predictions export (on demand only)")
+// Not named *Test on purpose: it writes files for the research and runs only when asked by name.
+@SuppressWarnings("java:S3577")
 class ContractTermsPredictionsExport {
 
     private static final String PROPERTY = "contract.terms.export";
@@ -97,6 +100,7 @@ class ContractTermsPredictionsExport {
             Files.createDirectories(file.getParent());
         }
         Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
+        assertThat(file).isNotEmptyFile();
     }
 
     /**
@@ -156,6 +160,7 @@ class ContractTermsPredictionsExport {
             Files.createDirectories(file.getParent());
         }
         Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
+        assertThat(file).isNotEmptyFile();
     }
 
     /**
@@ -210,7 +215,7 @@ class ContractTermsPredictionsExport {
             String error = null;
             try {
                 answers = model.read(ContractTermsPassages.select(flat));
-            } catch (ContractTermsModel.ContractTermsModelException e) {
+            } catch (ContractTermsModelException e) {
                 answers = java.util.Map.of();
                 error = e.code();
             }
@@ -242,6 +247,7 @@ class ContractTermsPredictionsExport {
             Files.createDirectories(file.getParent());
         }
         Files.writeString(file, mapper.writerWithDefaultPrettyPrinter().writeValueAsString(out), StandardCharsets.UTF_8);
+        assertThat(file).isNotEmptyFile();
     }
 
     private static String sha256(byte[] bytes) {

@@ -441,7 +441,7 @@ class ElectronicInvoiceServiceTest {
             electronicInvoiceService.uploadInvoice(CONTRACT_ID, file);
 
             org.mockito.ArgumentCaptor<ElectronicInvoice> saved = org.mockito.ArgumentCaptor.forClass(ElectronicInvoice.class);
-            org.mockito.Mockito.verify(invoiceRepository, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
+            verify(invoiceRepository, org.mockito.Mockito.atLeastOnce()).save(saved.capture());
             assertEquals("IT0123_001.xml", saved.getAllValues().get(0).getFileName());
             assertEquals(VALID_XML.length, saved.getAllValues().get(0).getFileSize());
             assertEquals("application/xml", saved.getAllValues().get(0).getContentType());
@@ -494,7 +494,7 @@ class ElectronicInvoiceServiceTest {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> electronicInvoiceService.deleteInvoice(CONTRACT_ID, INVOICE_ID));
             assertTrue(ex.getMessage().contains("pagamento SEPA"));
-            org.mockito.Mockito.verify(invoiceRepository, org.mockito.Mockito.never()).delete(any());
+            verify(invoiceRepository, never()).delete(any());
             org.mockito.Mockito.verifyNoInteractions(localStorageService);
         }
 

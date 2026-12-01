@@ -39,6 +39,9 @@ import jakarta.servlet.http.HttpServletRequest;
  * This class intercepts and handles exceptions thrown during request processing,
  * returning a consistent and structured JSON error response via {@link ApiErrorResponse}.
  */
+// One place maps every exception to its status and message, so no endpoint answers
+// differently: by design it knows each exception type of the application.
+@SuppressWarnings("java:S6539")
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -190,13 +193,13 @@ public class GlobalExceptionHandler {
                 .orElse("Non autorizzato"));
     }
 
-    /** A per-user limit on a costly operation (OWASP API4). */
     /** An operation that asks for the password again first (ReauthenticationService): 428, for the frontend to ask. */
     @ExceptionHandler(ReauthenticationRequiredException.class)
     public ResponseEntity<ApiErrorResponse> handleReauthenticationRequired(ReauthenticationRequiredException ex) {
         return buildErrorResponse(HttpStatus.PRECONDITION_REQUIRED, ex.getMessage());
     }
 
+    /** A per-user limit on a costly operation (OWASP API4). */
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<ApiErrorResponse> handleTooManyRequests(TooManyRequestsException ex) {
         return buildErrorResponse(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage());
@@ -246,10 +249,6 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Handles cases where an organization has reached the resource limit of
-     * its current subscription tier.
-     */
-    /**
      * A change made from an out-of-date copy (409): the version sent was not
      * the row's ({@link StaleDataException}), or two overlapping requests
      * changed the same row and JPA refused the second at its write
@@ -270,6 +269,10 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /**
+     * Handles cases where an organization has reached the resource limit of
+     * its current subscription tier.
+     */
     @ExceptionHandler(TierLimitExceededException.class)
     public ResponseEntity<ApiErrorResponse> handleTierLimitExceeded(TierLimitExceededException ex) {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());

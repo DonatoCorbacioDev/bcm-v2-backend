@@ -79,7 +79,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     // Not a token we issued: forged, tampered or garbage. The
                     // request goes on unauthenticated, as before; only the
                     // kind of failure is recorded, never the token.
-                    securityEvents.record(SecurityEvents.Type.INVALID_TOKEN, request.getMethod() + " "
+                    securityEvents.recordEvent(SecurityEvents.Type.INVALID_TOKEN, request.getMethod() + " "
                             + loggablePath(request.getRequestURI()) + " | " + e.getClass().getSimpleName());
                     username = null;
                 }

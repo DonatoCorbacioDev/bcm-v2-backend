@@ -56,7 +56,7 @@ public class SessionRevocationService {
     @Transactional
     public void credentialsChanged(Users user) {
         user.setCalendarToken(null);
-        endSessions(user);
+        revoke(user);
         passwordResetTokenRepository.findByUser(user).ifPresent(passwordResetTokenRepository::delete);
     }
 
@@ -68,7 +68,7 @@ public class SessionRevocationService {
     @Transactional
     public void sessionsCompromised(Users user) {
         user.setCalendarToken(null);
-        endSessions(user);
+        revoke(user);
     }
 
     /**
@@ -80,6 +80,11 @@ public class SessionRevocationService {
      */
     @Transactional
     public void endSessions(Users user) {
+        revoke(user);
+    }
+
+    // Shared by the public methods, so one never calls the other through "this" (bypassing the proxy).
+    private void revoke(Users user) {
         user.setCredentialsChangedAt(clock.instant().getEpochSecond());
         usersRepository.save(user);
         refreshTokenRepository.deleteActiveByUser(user);

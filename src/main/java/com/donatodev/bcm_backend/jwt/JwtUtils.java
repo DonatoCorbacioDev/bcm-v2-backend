@@ -300,12 +300,6 @@ public class JwtUtils {
     }
 
     /**
-     * Whether the token predates the user's last credential change (OWASP API2):
-     * a new password or 2FA setting ends the sessions opened before it at once.
-     * Compared in whole seconds, like the {@code iat} claim, so the token issued
-     * right after the change, in the same second, is still accepted.
-     */
-    /**
      * Whether the token was issued to the account now holding its username: the
      * {@code uid} claim must be that account's id. A username freed by a rename
      * or a deletion and given to another account would otherwise let a live
@@ -321,6 +315,12 @@ public class JwtUtils {
         return uid instanceof String value && value.equals(user.getUserId().toString());
     }
 
+    /**
+     * Whether the token predates the user's last credential change (OWASP API2):
+     * a new password or 2FA setting ends the sessions opened before it at once.
+     * Compared in whole seconds, like the {@code iat} claim, so the token issued
+     * right after the change, in the same second, is still accepted.
+     */
     private boolean issuedBeforeCredentialsChanged(String token, UserDetails userDetails) {
         if (!(userDetails instanceof AuthenticatedUser user) || user.getCredentialsChangedAt() == null) {
             return false;

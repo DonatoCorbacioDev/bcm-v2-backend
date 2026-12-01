@@ -49,11 +49,6 @@ public class ContractAccessGuard {
     }
 
     /**
-     * Throws {@link AccessDeniedException} when the caller is a MANAGER not
-     * assigned to the given contract. Fails closed: no authenticated user, no
-     * organization or no such user in it is refused too, never waved through.
-     */
-    /**
      * The contracts the caller may reach, as a scope: {@code null} for an admin
      * (the whole organization), the caller's manager id for a responsabile.
      * A responsabile without a manager profile gets a scope no contract has.
@@ -72,6 +67,11 @@ public class ContractAccessGuard {
         return user.getManager() != null ? user.getManager().getId() : new UUID(0L, 0L);
     }
 
+    /**
+     * Throws {@link AccessDeniedException} when the caller is a MANAGER not
+     * assigned to the given contract. Fails closed: no authenticated user, no
+     * organization or no such user in it is refused too, never waved through.
+     */
     public void checkManagerCanAccess(Contracts contract) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {

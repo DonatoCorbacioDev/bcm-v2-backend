@@ -41,7 +41,6 @@ import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.security.PublicDemoGuard;
 import com.donatodev.bcm_backend.service.ContractTermsGuards.ModelAnswer;
-import com.donatodev.bcm_backend.service.ContractTermsModel.ContractTermsModelException;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;

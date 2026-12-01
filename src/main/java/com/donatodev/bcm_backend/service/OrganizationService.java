@@ -242,6 +242,11 @@ public class OrganizationService {
      */
     @Transactional
     public OrganizationDTO changeTier(UUID orgId, SubscriptionTier tier, String source) {
+        return applyTier(orgId, tier, source);
+    }
+
+    // Shared by the public methods, so one never calls another through "this" (bypassing the proxy).
+    private OrganizationDTO applyTier(UUID orgId, SubscriptionTier tier, String source) {
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new OrganizationNotFoundException(ORGANIZATION_NOT_FOUND));
         SubscriptionTier previous = org.getSubscriptionTier();
@@ -262,6 +267,10 @@ public class OrganizationService {
      */
     @Transactional
     public void linkStripeCustomer(UUID orgId, String stripeCustomerId) {
+        linkCustomer(orgId, stripeCustomerId);
+    }
+
+    private void linkCustomer(UUID orgId, String stripeCustomerId) {
         Organization org = organizationRepository.findById(orgId)
                 .orElseThrow(() -> new OrganizationNotFoundException(ORGANIZATION_NOT_FOUND));
         if (stripeCustomerId.equals(org.getStripeCustomerId())) {
@@ -284,9 +293,9 @@ public class OrganizationService {
     @Transactional
     public void applySubscription(UUID orgId, SubscriptionTier tier, String stripeCustomerId) {
         if (stripeCustomerId != null) {
-            linkStripeCustomer(orgId, stripeCustomerId);
+            linkCustomer(orgId, stripeCustomerId);
         }
-        changeTier(orgId, tier, "stripe");
+        applyTier(orgId, tier, "stripe");
     }
 
     private Organization resolveCurrentOrganization() {

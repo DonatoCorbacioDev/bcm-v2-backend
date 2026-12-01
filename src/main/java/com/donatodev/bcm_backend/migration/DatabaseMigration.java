@@ -40,6 +40,9 @@ public final class DatabaseMigration {
     private DatabaseMigration() {
     }
 
+    // A command-line step run by the migrate container: its one line of output is the result, read by
+    // docker compose logs; no logging framework is set up outside Spring.
+    @SuppressWarnings("java:S106")
     public static void main(String[] args) {
         MigrateResult result = migrate(System.getenv());
         // Exit code 0 lets the backend start (depends_on: service_completed_successfully).

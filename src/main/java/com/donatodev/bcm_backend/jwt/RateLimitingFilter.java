@@ -82,7 +82,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             int limit = refresh ? refreshRequestsPerMinute : requestsPerMinute;
 
             if (!bucketSource.tryConsume(bucketKey, limit)) {
-                securityEvents.record(SecurityEvents.Type.RATE_LIMITED, request.getServletPath());
+                securityEvents.recordEvent(SecurityEvents.Type.RATE_LIMITED, request.getServletPath());
                 response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
                 response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                 // Written by hand: UTF-8 declared, not the servlet's ISO-8859-1 (ASVS 4.1.1).

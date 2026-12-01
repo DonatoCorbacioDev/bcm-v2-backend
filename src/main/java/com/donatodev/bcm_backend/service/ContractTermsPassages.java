@@ -96,10 +96,14 @@ public final class ContractTermsPassages {
      * years ("almeno …. giorni", "durata di ____ mesi"): not a line drawn as a
      * separator, nor the dot leaders of a table of contents ("Rinnovo ........ 4").
      */
-    private static final Pattern BLANK = Pattern.compile("[□☐❑]|(?:…{2,}|…\\.|\\.{4,}|_{4,})\\s?(?:giorni|gg|mesi|anni)\\b",
+    private static final Pattern BOX = Pattern.compile("[□☐❑]");
+    // A run is tried only from its first character ((?<!…) before it) and taken whole ({n,}+):
+    // a long row of dots costs one pass, never one pass per dot, whatever a PDF holds.
+    private static final Pattern BLANK = Pattern.compile(
+            "(?:(?<!…)…{2,}+|…\\.|(?<!\\.)\\.{4,}+|(?<!_)_{4,}+)\\s?+(?:giorni|gg|mesi|anni)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     /** A table of contents line's dots and page number, removed before looking for blanks. */
-    private static final Pattern CONTENTS_LEADER = Pattern.compile("[.…]{4,}\\s*\\d{1,3}\\b");
+    private static final Pattern CONTENTS_LEADER = Pattern.compile("(?<![.…])[.…]{4,}+\\s*+\\d{1,3}\\b");
     private static final int TEMPLATE_REACH = 300;
 
     /**
@@ -115,7 +119,7 @@ public final class ContractTermsPassages {
         while (m.find()) {
             String around = flat.substring(Math.max(0, m.start() - TEMPLATE_REACH),
                     Math.min(flat.length(), m.end() + TEMPLATE_REACH));
-            if (BLANK.matcher(around).find()) {
+            if (BOX.matcher(around).find() || BLANK.matcher(around).find()) {
                 return true;
             }
         }

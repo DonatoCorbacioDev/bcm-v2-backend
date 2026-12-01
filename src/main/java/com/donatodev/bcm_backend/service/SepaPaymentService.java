@@ -62,6 +62,8 @@ public class SepaPaymentService {
     private static final String PAIN_NAMESPACE = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03";
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final String NOT_PROVIDED = "NOTPROVIDED";
+    /** The entity type recorded in the audit log and the security events. */
+    private static final String COUNTERPARTY = "Counterparty";
     private static final String BATCH_NOT_FOUND = "Lotto pagamento SEPA ID %s non trovato per il contratto %s";
 
     private final ContractAccessGuard contractAccessGuard;
@@ -109,7 +111,7 @@ public class SepaPaymentService {
         String currency = resolveCurrency(invoices);
         for (ElectronicInvoice invoice : invoices) {
             if (invoice.getSepaBatch() != null) {
-                securityEvents.record(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "ElectronicInvoice",
+                securityEvents.recordEvent(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "ElectronicInvoice",
                         invoice.getId(), "invoice already paid by SEPA batch " + invoice.getSepaBatch().getId());
                 throw new IllegalArgumentException("La fattura " + invoice.getId() + " è già inclusa in un pagamento SEPA");
             }
@@ -249,7 +251,7 @@ public class SepaPaymentService {
         String username = AuthenticatedUserUtils.getUsernameOrThrow();
         String details = "Verified IBAN for counterparty " + counterparty.getId()
                 + " auto-learned from first SEPA payment (" + IbanValidator.mask(iban) + ")";
-        auditLogService.save("VERIFIED_IBAN_LEARNED", "Counterparty", counterparty.getId(), username,
+        auditLogService.save("VERIFIED_IBAN_LEARNED", COUNTERPARTY, counterparty.getId(), username,
                 TenantContext.require(), details);
     }
 
@@ -265,7 +267,7 @@ public class SepaPaymentService {
                 + IbanValidator.mask(invoiceIban) + ") would become the first verified IBAN of counterparty "
                 + counterparty.getId() + ", which only an administrator may set";
         // Its own transaction, like the mismatch: the exception that follows rolls back the rest.
-        securityEvents.record(SecurityEvents.Type.SEPA_UNVERIFIED_IBAN_REFUSED, "Counterparty",
+        securityEvents.recordEvent(SecurityEvents.Type.SEPA_UNVERIFIED_IBAN_REFUSED, COUNTERPARTY,
                 counterparty.getId(), details);
     }
 
@@ -276,7 +278,7 @@ public class SepaPaymentService {
                 + IbanValidator.mask(verifiedIban) + ") for counterparty " + counterparty.getId();
         // Its own transaction: the IbanMismatchException that follows rolls this one back,
         // and with it, before, the only record that a payment to a changed IBAN was tried.
-        securityEvents.record(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, "Counterparty",
+        securityEvents.recordEvent(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, COUNTERPARTY,
                 counterparty.getId(), details);
     }
 

@@ -30,12 +30,6 @@ import com.donatodev.bcm_backend.security.PublicDemoGuard;
 public class AuthService {
 
     /**
-     * RateLimitingFilter already throttles /auth/login by client IP, but that
-     * does nothing against a distributed or IP-rotating attacker targeting one
-     * known username - this is the per-account backstop.
-     */
-
-    /**
      * The one answer to a wrong name, a wrong password or a locked account
      * (OWASP Authentication and Session Management Cheat Sheet).
      */
@@ -44,6 +38,9 @@ public class AuthService {
     private final UsersRepository usersRepository;
     private final PasswordEncoder passwordEncoder;
     private final SessionIssuer sessionIssuer;
+    // RateLimitingFilter already throttles /auth/login by client IP, but that
+    // does nothing against a distributed or IP-rotating attacker targeting one
+    // known username: this is the per-account backstop.
     private final LoginAttemptMonitor loginAttemptMonitor;
     private final PublicDemoGuard publicDemoGuard;
     /** A hash of no one's password, checked when the name matches no account. */

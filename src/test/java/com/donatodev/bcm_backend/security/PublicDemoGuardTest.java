@@ -74,7 +74,7 @@ class PublicDemoGuardTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.message").value(DISABLED));
             verify(userService, never()).changeOwnPassword(anyString(), anyString());
-            verify(securityEvents).record(SecurityEvents.Type.DEMO_BLOCKED, "UserController.changeOwnPassword");
+            verify(securityEvents).recordEvent(SecurityEvents.Type.DEMO_BLOCKED, "UserController.changeOwnPassword");
         }
 
         @Test

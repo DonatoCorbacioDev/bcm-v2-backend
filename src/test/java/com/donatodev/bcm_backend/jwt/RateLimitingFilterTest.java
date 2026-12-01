@@ -282,7 +282,7 @@ class RateLimitingFilterTest {
             assertEquals(429, response.getStatus());
             verify(chain, times(0)).doFilter(any(), any());
             // OWASP API6: the refusal is counted for the weekly abuse report.
-            verify(securityEvents).record(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
+            verify(securityEvents).recordEvent(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
         }
     }
 }

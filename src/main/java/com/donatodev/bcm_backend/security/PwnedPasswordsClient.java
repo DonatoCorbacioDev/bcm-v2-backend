@@ -96,6 +96,9 @@ public class PwnedPasswordsClient {
         return false;
     }
 
+    // SHA-1 is what the Pwned Passwords range API is keyed by (k-anonymity): only the
+    // first 5 hex characters leave the server, and the hash protects nothing stored.
+    @SuppressWarnings("java:S4790")
     static String sha1Hex(String password) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-1").digest(password.getBytes(StandardCharsets.UTF_8));

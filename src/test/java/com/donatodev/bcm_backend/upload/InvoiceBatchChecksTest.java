@@ -121,7 +121,7 @@ class InvoiceBatchChecksTest {
         }
         byte[] tooMuchInAll = zip(entries);
 
-        assertThat(oneTooLarge.length).isLessThan(100_000);
+        assertThat(oneTooLarge).hasSizeLessThan(100_000);
         assertThatThrownBy(() -> checks.invoiceBatch(List.of(file("a.zip", oneTooLarge)))).hasMessageContaining("5 MB");
         assertThatThrownBy(() -> checks.invoiceBatch(List.of(file("b.zip", tooMuchInAll))))
                 .hasMessage("Lo ZIP è troppo grande una volta aperto");

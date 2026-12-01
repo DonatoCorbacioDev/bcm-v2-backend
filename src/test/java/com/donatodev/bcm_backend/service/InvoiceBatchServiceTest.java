@@ -43,13 +43,15 @@ import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.upload.UploadChecks.BatchFile;
+import static org.mockito.Mockito.mock;
+import java.time.Month;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("InvoiceBatchService: which contract an invoice goes in, and when BCM lets the user choose")
 class InvoiceBatchServiceTest {
 
     private static final UUID ORG = uid(1);
-    private static final LocalDate MARCH_15 = LocalDate.of(2026, 3, 15);
+    private static final LocalDate MARCH_15 = LocalDate.of(2026, Month.MARCH, 15);
 
     @Mock private UploadChecks uploadChecks;
     @Mock private FatturaPaXmlParserService parser;
@@ -84,7 +86,7 @@ class InvoiceBatchServiceTest {
 
     private static Contracts contract(long id, String number) {
         return Contracts.builder().id(uid(id)).contractNumber(number).status(ContractStatus.ACTIVE)
-                .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31)).build();
+                .startDate(LocalDate.of(2026, Month.JANUARY, 1)).endDate(LocalDate.of(2026, Month.DECEMBER, 31)).build();
     }
 
     private static FinancialValues expected(int month, double amount) {
@@ -110,7 +112,7 @@ class InvoiceBatchServiceTest {
         when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(cloud, backup));
         when(financialValuesRepository.findByContractId(uid(10))).thenReturn(List.of(expected(3, 100.0)));
         when(financialValuesRepository.findByContractId(uid(11))).thenReturn(List.of(expected(3, 40.0)));
-        ElectronicInvoiceDTO stored = org.mockito.Mockito.mock(ElectronicInvoiceDTO.class);
+        ElectronicInvoiceDTO stored = mock(ElectronicInvoiceDTO.class);
         when(invoiceService.storeCheckedInvoice(eq(uid(10)), eq(file.name()), eq(xml), any())).thenReturn(stored);
 
         InvoiceBatchItemDTO item = only();

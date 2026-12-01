@@ -50,7 +50,7 @@ public class PublicDemoGuard implements HandlerInterceptor {
         if (handler instanceof HandlerMethod method
                 && method.hasMethodAnnotation(DisabledInPublicDemo.class)
                 && isPublicDemo(AuthenticatedUserUtils.getUsernameOrNull())) {
-            securityEvents.record(SecurityEvents.Type.DEMO_BLOCKED, SecurityEvents.operation(method));
+            securityEvents.recordEvent(SecurityEvents.Type.DEMO_BLOCKED, SecurityEvents.operation(method));
             throw new DemoBlockedException();
         }
         return true;

@@ -34,7 +34,8 @@ class DatabaseMigrationTest {
     @Test
     @DisplayName("neither: it refuses to start, naming what is missing")
     void neither(@TempDir Path empty) {
-        assertThatThrownBy(() -> DatabaseMigration.password(Map.of("SECRETS_DIR", empty.toString())))
+        Map<String, String> env = Map.of("SECRETS_DIR", empty.toString());
+        assertThatThrownBy(() -> DatabaseMigration.password(env))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("DB_PASSWORD");
     }
@@ -42,9 +43,11 @@ class DatabaseMigrationTest {
     @Test
     @DisplayName("without DB_URL or DB_USERNAME it refuses to start, before touching any database")
     void requiredSettings() {
-        assertThatThrownBy(() -> DatabaseMigration.migrate(Map.of("DB_USERNAME", "u", "DB_PASSWORD", "p")))
+        Map<String, String> noUrl = Map.of("DB_USERNAME", "u", "DB_PASSWORD", "p");
+        Map<String, String> noUsername = Map.of("DB_URL", "jdbc:mysql://x/y", "DB_PASSWORD", "p");
+        assertThatThrownBy(() -> DatabaseMigration.migrate(noUrl))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_URL");
-        assertThatThrownBy(() -> DatabaseMigration.migrate(Map.of("DB_URL", "jdbc:mysql://x/y", "DB_PASSWORD", "p")))
+        assertThatThrownBy(() -> DatabaseMigration.migrate(noUsername))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_USERNAME");
     }
 }

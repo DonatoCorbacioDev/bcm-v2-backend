@@ -91,7 +91,8 @@ class TotpEncryptionServiceTest {
             String stored = rotating.encrypt(PLAIN);
 
             assertThat(new TotpEncryptionService(newKey, JWT_SECRET, "").decrypt(stored)).isEqualTo(PLAIN);
-            assertThatThrownBy(() -> withKey().decrypt(stored)).isInstanceOf(IllegalStateException.class);
+            TotpEncryptionService oldKeyOnly = withKey();
+            assertThatThrownBy(() -> oldKeyOnly.decrypt(stored)).isInstanceOf(IllegalStateException.class);
         }
 
         @Test
@@ -139,7 +140,8 @@ class TotpEncryptionServiceTest {
         String old = legacyOnly(JWT_SECRET).encrypt(PLAIN);
 
         assertThat(new TotpEncryptionService(TOTP_KEY, OTHER_JWT_SECRET, JWT_SECRET).decrypt(old)).isEqualTo(PLAIN);
-        assertThatThrownBy(() -> new TotpEncryptionService(TOTP_KEY, OTHER_JWT_SECRET, "").decrypt(old))
+        TotpEncryptionService rotated = new TotpEncryptionService(TOTP_KEY, OTHER_JWT_SECRET, "");
+        assertThatThrownBy(() -> rotated.decrypt(old))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -148,7 +150,8 @@ class TotpEncryptionServiceTest {
     void shouldRefuseANewValueWithoutTheKey() {
         String encrypted = withKey().encrypt(PLAIN);
 
-        assertThatThrownBy(() -> legacyOnly(JWT_SECRET).decrypt(encrypted))
+        TotpEncryptionService withoutKey = legacyOnly(JWT_SECRET);
+        assertThatThrownBy(() -> withoutKey.decrypt(encrypted))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TOTP_ENCRYPTION_KEY");
     }
@@ -167,8 +170,9 @@ class TotpEncryptionServiceTest {
         bytes[bytes.length - 1] ^= 0x01;
         String tampered = "v2:" + Base64.getEncoder().encodeToString(bytes);
 
-        assertThrows(IllegalStateException.class, () -> withKey().decrypt(tampered));
-        assertThrows(IllegalStateException.class, () -> withKey().decrypt("v2:not base64!"));
+        TotpEncryptionService service = withKey();
+        assertThrows(IllegalStateException.class, () -> service.decrypt(tampered));
+        assertThrows(IllegalStateException.class, () -> service.decrypt("v2:not base64!"));
     }
 
     @Test
@@ -177,8 +181,8 @@ class TotpEncryptionServiceTest {
         String encrypted = withKey().encrypt(PLAIN);
         String otherKey = Base64.getEncoder().encodeToString("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".getBytes());
 
-        assertThrows(IllegalStateException.class,
-                () -> new TotpEncryptionService(otherKey, JWT_SECRET, "").decrypt(encrypted));
+        TotpEncryptionService other = new TotpEncryptionService(otherKey, JWT_SECRET, "");
+        assertThrows(IllegalStateException.class, () -> other.decrypt(encrypted));
     }
 
     @Test

@@ -52,9 +52,9 @@ class LeastPrivilegeMySQLIT extends AbstractMySQLIntegrationTest {
     @DisplayName("it holds exactly the row privileges, on this database only")
     void holdsOnlyRowPrivileges() {
         List<String> grants = jdbc.queryForList("SHOW GRANTS FOR CURRENT_USER()", String.class);
-        assertThat(grants).hasSize(2);
-        assertThat(grants).anySatisfy(g -> assertThat(g).startsWith("GRANT USAGE ON *.*"));
-        assertThat(grants).anySatisfy(g -> assertThat(g)
+        assertThat(grants).hasSize(2)
+                .anySatisfy(g -> assertThat(g).startsWith("GRANT USAGE ON *.*"))
+                .anySatisfy(g -> assertThat(g)
                 .startsWith("GRANT " + APP_PRIVILEGES + " ON `" + "bcm_it" + "`.*"));
     }
 

@@ -28,6 +28,8 @@ import org.springframework.web.client.RestTemplate;
 import com.donatodev.bcm_backend.repository.UsersRepository;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 /**
  * The shared cap on language-model calls (OWASP API4): Ollama runs on the
@@ -112,7 +114,7 @@ class MlProxyLlmGateTest {
         try {
             ResponseEntity<String> miss = service.getAgentInsights(3);
             assertThat(miss.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
-            org.mockito.Mockito.verify(restTemplate, org.mockito.Mockito.never())
+            verify(restTemplate, never())
                     .exchange(org.mockito.ArgumentMatchers.contains("/agent/insights"), eq(HttpMethod.GET),
                             any(HttpEntity.class), eq(String.class));
 

@@ -68,6 +68,13 @@ public class OllamaContractTermsModel implements ContractTermsModel {
             + "{\"status\": \"absent\", \"value\": null, \"unit\": null, \"quote\": \"\"}}";
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    // The answer's keys and JSON types, named once for the schema and the parsing.
+    private static final String STATUS = "status";
+    private static final String VALUE = "value";
+    private static final String UNIT = "unit";
+    private static final String QUOTE = "quote";
+    private static final String TYPE = "type";
+    private static final String STRING = "string";
     static final Map<String, Object> SCHEMA = schema();
 
     private final OllamaApi api;
@@ -95,7 +102,9 @@ public class OllamaContractTermsModel implements ContractTermsModel {
         } catch (RestClientException e) {
             throw new ContractTermsModelException("unreachable", e);
         }
-        String content = response == null || response.message() == null ? null : response.message().content();
+        // An empty reply (no message) is a bad answer, like one that is not JSON.
+        String content = java.util.Optional.ofNullable(response).map(ChatResponse::message).map(Message::content)
+                .orElse(null);
         return parse(content);
     }
 
@@ -133,8 +142,8 @@ public class OllamaContractTermsModel implements ContractTermsModel {
         for (Field field : Field.values()) {
             JsonNode node = root.get(field.name());
             if (node != null && node.isObject()) {
-                answers.put(field, new ModelAnswer(text(node.get("status")), text(node.get("value")),
-                        text(node.get("unit")), text(node.get("quote"))));
+                answers.put(field, new ModelAnswer(text(node.get(STATUS)), text(node.get(VALUE)),
+                        text(node.get(UNIT)), text(node.get(QUOTE))));
             }
         }
         return answers;
@@ -155,19 +164,19 @@ public class OllamaContractTermsModel implements ContractTermsModel {
 
     private static Map<String, Object> schema() {
         Map<String, Object> field = Map.of(
-                "type", "object",
+                TYPE, "object",
                 "properties", Map.of(
-                        "status", Map.of("type", "string", "enum", List.of("found", "absent", "ambiguous")),
-                        "value", Map.of("type", List.of("string", "number", "boolean", "null")),
-                        "unit", Map.of("type", List.of("string", "null"),
+                        STATUS, Map.of(TYPE, STRING, "enum", List.of("found", "absent", "ambiguous")),
+                        VALUE, Map.of(TYPE, List.of(STRING, "number", "boolean", "null")),
+                        UNIT, Map.of(TYPE, List.of(STRING, "null"),
                                 "enum", java.util.Arrays.asList("giorni", "mesi", "anni", null)),
-                        "quote", Map.of("type", "string")),
-                "required", List.of("status", "value", "unit", "quote"));
+                        QUOTE, Map.of(TYPE, STRING)),
+                "required", List.of(STATUS, VALUE, UNIT, QUOTE));
         Map<String, Object> properties = new java.util.LinkedHashMap<>();
         for (Field f : Field.values()) {
             properties.put(f.name(), field);
         }
-        return Map.of("type", "object", "properties", properties,
+        return Map.of(TYPE, "object", "properties", properties,
                 "required", java.util.Arrays.stream(Field.values()).map(Field::name).toList());
     }
 }

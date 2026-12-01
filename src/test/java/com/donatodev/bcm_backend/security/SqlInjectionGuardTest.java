@@ -99,8 +99,10 @@ class SqlInjectionGuardTest {
     @Test
     @DisplayName("the guard recognizes SQL built from a variable")
     void guardSeesBuiltSql() {
-        String code = "jdbc.update(\"DELETE FROM t WHERE name = '\" + name + \"'\");\n"
-                + "jdbc.queryForList(\"SELECT id FROM t\"\n + \" WHERE org = ?\", id);";
+        String code = """
+                jdbc.update("DELETE FROM t WHERE name = '" + name + "'");
+                jdbc.queryForList("SELECT id FROM t"
+                 + " WHERE org = ?", id);""";
         List<String> sql = firstArguments(code, JDBC_CALL);
         assertThat(sql).hasSize(2);
         assertThat(LITERALS_ONLY.matcher(sql.get(0)).matches()).isFalse();

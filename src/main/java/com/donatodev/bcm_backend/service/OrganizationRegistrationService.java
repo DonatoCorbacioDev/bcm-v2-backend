@@ -213,14 +213,14 @@ public class OrganizationRegistrationService {
      */
     private int codesAlreadySent(PendingRegistration previous, LocalDateTime now) {
         if (previous.getCodeSentAt().plusSeconds(RESEND_COOLDOWN_SECONDS).isAfter(now)) {
-            securityEvents.record(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "cooldown");
+            securityEvents.recordEvent(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "cooldown");
             throw new IllegalArgumentException(WAIT_BEFORE_NEW_CODE);
         }
         if (previous.getCodeSentAt().plusHours(SEND_WINDOW_HOURS).isBefore(now)) {
             return 0;
         }
         if (previous.getCodesSent() >= MAX_CODES_SENT) {
-            securityEvents.record(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "daily limit");
+            securityEvents.recordEvent(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "daily limit");
             throw new IllegalArgumentException(TOO_MANY_CODES);
         }
         return previous.getCodesSent();

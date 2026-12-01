@@ -102,8 +102,8 @@ class SecurityStartupValidatorTest {
                 "bcm_password", "ci-app-password", "bcm_it_app_password", "short-password"})
         @DisplayName("a development or short password stops it, without naming the password")
         void developmentOrShortPassword(String password) {
-            IllegalStateException e = assertThrows(IllegalStateException.class,
-                    () -> withDatabase(VERIFIED_URL, password).run(null));
+            var v = withDatabase(VERIFIED_URL, password);
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> v.run(null));
             org.assertj.core.api.Assertions.assertThat(e.getMessage()).doesNotContain(password);
         }
 
@@ -116,8 +116,8 @@ class SecurityStartupValidatorTest {
                 "jdbc:mysql://mysql:3306/bcm"})
         @DisplayName("a connection without TLS, or without the certificate and its name checked, stops it")
         void unverifiedConnection(String url) {
-            IllegalStateException e = assertThrows(IllegalStateException.class,
-                    () -> withDatabase(url, STRONG_DB_PASSWORD).run(null));
+            var v = withDatabase(url, STRONG_DB_PASSWORD);
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> v.run(null));
             org.assertj.core.api.Assertions.assertThat(e.getMessage()).contains("TLS");
         }
     }
@@ -151,10 +151,14 @@ class SecurityStartupValidatorTest {
         @Test
         @DisplayName("refuses a missing or malformed TOTP encryption key")
         void shouldRefuseMissingTotpKey() {
-            assertThrows(IllegalStateException.class, () -> validator(VALID_SECRET, "", "", "k", LOCAL).run(null));
-            assertThrows(IllegalStateException.class, () -> validator(VALID_SECRET, "", null, "k", LOCAL).run(null));
-            assertThrows(IllegalStateException.class, () -> validator(VALID_SECRET, "", SHORT_SECRET, "k", LOCAL).run(null));
-            assertThrows(IllegalStateException.class, () -> validator(VALID_SECRET, "", "%%%", "k", LOCAL).run(null));
+            var empty = validator(VALID_SECRET, "", "", "k", LOCAL);
+            var missing = validator(VALID_SECRET, "", null, "k", LOCAL);
+            var tooShort = validator(VALID_SECRET, "", SHORT_SECRET, "k", LOCAL);
+            var notBase64 = validator(VALID_SECRET, "", "%%%", "k", LOCAL);
+            assertThrows(IllegalStateException.class, () -> empty.run(null));
+            assertThrows(IllegalStateException.class, () -> missing.run(null));
+            assertThrows(IllegalStateException.class, () -> tooShort.run(null));
+            assertThrows(IllegalStateException.class, () -> notBase64.run(null));
         }
 
         @Test
@@ -162,10 +166,10 @@ class SecurityStartupValidatorTest {
         void shouldCheckThePreviousSecret() {
             assertDoesNotThrow(() -> validator(VALID_SECRET, OTHER_SECRET, TOTP_KEY, "k", LOCAL).run(null));
             assertDoesNotThrow(() -> validator(VALID_SECRET, null, TOTP_KEY, "k", LOCAL).run(null));
-            assertThrows(IllegalStateException.class,
-                    () -> validator(VALID_SECRET, VALID_SECRET, TOTP_KEY, "k", LOCAL).run(null));
-            assertThrows(IllegalStateException.class,
-                    () -> validator(VALID_SECRET, SHORT_SECRET, TOTP_KEY, "k", LOCAL).run(null));
+            var sameAsJwt = validator(VALID_SECRET, VALID_SECRET, TOTP_KEY, "k", LOCAL);
+            var shortSecret = validator(VALID_SECRET, SHORT_SECRET, TOTP_KEY, "k", LOCAL);
+            assertThrows(IllegalStateException.class, () -> sameAsJwt.run(null));
+            assertThrows(IllegalStateException.class, () -> shortSecret.run(null));
         }
     }
 

@@ -180,13 +180,8 @@ public class ContractTermsExtractor {
             String lower = sentence.toLowerCase(Locale.ITALIAN);
             readRenewal(sentence, lower, found.get(Field.AUTO_RENEW));
             if (NOTICE_CONTEXT.matcher(lower).find()) {
-                boolean cancellation = CANCELLATION.matcher(lower).find();
-                if (cancellation || !OTHER_NOTICE.matcher(lower).find()) {
-                    readNotice(sentence, lower, cancellation ? cancellationNotice : found.get(Field.NOTICE_DAYS));
-                }
-                if (cancellation && i + 1 < sentences.size()) {
-                    readListContinued(sentences.get(i + 1), cancellationNotice);
-                }
+                String next = i + 1 < sentences.size() ? sentences.get(i + 1) : null;
+                readNoticeSentence(sentence, lower, next, found.get(Field.NOTICE_DAYS), cancellationNotice);
             }
             if (RENEWAL_CONTEXT.matcher(lower).find()) {
                 readRenewalLength(sentence, lower, found.get(Field.RENEWAL_MONTHS));
@@ -200,6 +195,22 @@ public class ContractTermsExtractor {
         List<Term> terms = new ArrayList<>();
         found.forEach((field, candidates) -> candidates.single(field).ifPresent(terms::add));
         return dropImpossibleDates(terms);
+    }
+
+    /**
+     * A sentence about a notice: one about the cancellation counts apart (and
+     * so does a list of notices running into the next sentence); a price or
+     * withdrawal notice is no cancellation notice at all.
+     */
+    private static void readNoticeSentence(String sentence, String lower, String next, Candidates notice,
+            Candidates cancellationNotice) {
+        boolean cancellation = CANCELLATION.matcher(lower).find();
+        if (cancellation || !OTHER_NOTICE.matcher(lower).find()) {
+            readNotice(sentence, lower, cancellation ? cancellationNotice : notice);
+        }
+        if (cancellation && next != null) {
+            readListContinued(next, cancellationNotice);
+        }
     }
 
     private static List<String> sentences(String text) {

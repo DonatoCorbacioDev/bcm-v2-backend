@@ -119,14 +119,7 @@ public class SemanticSearchService {
         List<SemanticSearchResultDTO> results = new ArrayList<>();
         for (ContractDocument doc : candidates) {
             float[] docEmbedding = readEmbedding(doc);
-            if (docEmbedding.length == 0) {
-                continue;
-            }
-            if (docEmbedding.length != queryEmbedding.length) {
-                // Stored by another embedding model: not comparable, and one such
-                // document must not take the whole search down with it.
-                logger.warn("Embedding of document {} has {} dimensions, the query {}: skipping",
-                        doc.getId(), docEmbedding.length, queryEmbedding.length);
+            if (!comparable(doc, docEmbedding, queryEmbedding)) {
                 continue;
             }
             double score = cosineSimilarity(queryEmbedding, docEmbedding);
@@ -141,6 +134,23 @@ public class SemanticSearchService {
 
         results.sort(Comparator.comparingDouble(SemanticSearchResultDTO::score).reversed());
         return results.size() > topK ? results.subList(0, topK) : results;
+    }
+
+    /**
+     * Whether a document's embedding can be compared with the query's: one
+     * stored by another embedding model is skipped, so a single such document
+     * never takes the whole search down with it.
+     */
+    private static boolean comparable(ContractDocument doc, float[] docEmbedding, float[] queryEmbedding) {
+        if (docEmbedding.length == 0) {
+            return false;
+        }
+        if (docEmbedding.length != queryEmbedding.length) {
+            logger.warn("Embedding of document {} has {} dimensions, the query {}: skipping",
+                    doc.getId(), docEmbedding.length, queryEmbedding.length);
+            return false;
+        }
+        return true;
     }
 
     /**

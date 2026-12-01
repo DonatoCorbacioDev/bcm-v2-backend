@@ -57,7 +57,8 @@ class MigrationSeparationIT extends AbstractMySQLIntegrationTest {
     @DisplayName("the application's account cannot apply a migration, and nothing changes")
     void theApplicationAccountCannotMigrate() throws java.sql.SQLException {
         try {
-            assertThatThrownBy(() -> asApplication("classpath:db/migration", PENDING).migrate())
+            Flyway application = asApplication("classpath:db/migration", PENDING);
+            assertThatThrownBy(application::migrate)
                     .isInstanceOf(FlywayException.class)
                     .hasStackTraceContaining("denied");
 
@@ -80,7 +81,8 @@ class MigrationSeparationIT extends AbstractMySQLIntegrationTest {
     @Test
     @DisplayName("a migration not yet applied stops the check: the backend would not start")
     void aPendingMigrationFailsTheCheck() {
-        assertThatThrownBy(() -> asApplication("classpath:db/migration", PENDING).validate())
+        Flyway application = asApplication("classpath:db/migration", PENDING);
+        assertThatThrownBy(application::validate)
                 .isInstanceOf(FlywayException.class)
                 .hasMessageContaining("999");
     }

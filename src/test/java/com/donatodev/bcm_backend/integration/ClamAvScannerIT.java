@@ -103,7 +103,7 @@ class ClamAvScannerIT {
         assertThatThrownBy(() -> checks.xlsx(spreadsheet))
                 .isInstanceOf(UnsafeFileException.class)
                 .hasMessage("Il file è stato rifiutato dall'antivirus");
-        Mockito.verify(events).record(Mockito.eq(SecurityEvents.Type.UNSAFE_UPLOAD), Mockito.startsWith("xlsx malware: "));
+        Mockito.verify(events).recordEvent(Mockito.eq(SecurityEvents.Type.UNSAFE_UPLOAD), Mockito.startsWith("xlsx malware: "));
     }
 
     @Test

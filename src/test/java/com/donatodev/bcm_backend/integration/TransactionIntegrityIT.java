@@ -43,7 +43,6 @@ import com.donatodev.bcm_backend.entity.Managers;
 import com.donatodev.bcm_backend.entity.Organization;
 import com.donatodev.bcm_backend.entity.Roles;
 import com.donatodev.bcm_backend.entity.Users;
-import com.donatodev.bcm_backend.entity.WorkflowStage;
 import com.donatodev.bcm_backend.jwt.JwtUtils;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.service.PasswordResetTokenService;
@@ -53,6 +52,7 @@ import com.donatodev.bcm_backend.util.AfterTransaction;
 
 import jakarta.persistence.EntityManager;
 import tools.jackson.databind.ObjectMapper;
+import java.time.Month;
 
 /**
  * Transactions, rollback and concurrent updates on real MySQL (OWASP Database
@@ -101,8 +101,8 @@ class TransactionIntegrityIT extends AbstractMySQLIntegrationTest {
             Counterparty supplier = save(Counterparty.builder().organization(org).name("Fornitore")
                     .type(CounterpartyType.SUPPLIER).build());
             Contracts contract = save(Contracts.builder().organization(org).businessArea(area).counterparty(supplier)
-                    .manager(profile).contractNumber(name).startDate(LocalDate.of(2026, 1, 1))
-                    .endDate(LocalDate.of(2026, 12, 31)).status(ContractStatus.DRAFT).build());
+                    .manager(profile).contractNumber(name).startDate(LocalDate.of(2026, Month.JANUARY, 1))
+                    .endDate(LocalDate.of(2026, Month.DECEMBER, 31)).status(ContractStatus.DRAFT).build());
             userId = admin.getId();
             contractId = contract.getId();
             counterpartyId = supplier.getId();
@@ -328,7 +328,7 @@ class TransactionIntegrityIT extends AbstractMySQLIntegrationTest {
                 for (int i = 1; i < limit - 1; i++) {
                     save(Contracts.builder().organization(org).businessArea(area).counterparty(supplier)
                             .manager(profile).contractNumber(UUID.randomUUID().toString())
-                            .startDate(LocalDate.of(2026, 1, 1)).endDate(LocalDate.of(2026, 12, 31))
+                            .startDate(LocalDate.of(2026, Month.JANUARY, 1)).endDate(LocalDate.of(2026, Month.DECEMBER, 31))
                             .status(ContractStatus.DRAFT).build());
                 }
             });

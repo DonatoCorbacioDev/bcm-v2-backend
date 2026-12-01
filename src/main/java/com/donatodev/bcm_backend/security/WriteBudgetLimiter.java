@@ -47,6 +47,9 @@ public class WriteBudgetLimiter implements HandlerInterceptor {
         this.writesPerMinute = writesPerMinute;
     }
 
+    // Always true by contract: a request over the limit is stopped by the exception,
+    // which GlobalExceptionHandler turns into a 429 with its message.
+    @SuppressWarnings("java:S3516")
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof HandlerMethod method) || !WRITES.contains(request.getMethod())) {
@@ -57,7 +60,7 @@ public class WriteBudgetLimiter implements HandlerInterceptor {
             return true;
         }
         if (!buckets.tryConsume("rate-limit:write:" + username, writesPerMinute)) {
-            securityEvents.record(SecurityEvents.Type.WRITE_LIMITED, SecurityEvents.operation(method));
+            securityEvents.recordEvent(SecurityEvents.Type.WRITE_LIMITED, SecurityEvents.operation(method));
             throw new TooManyRequestsException(MESSAGE);
         }
         return true;

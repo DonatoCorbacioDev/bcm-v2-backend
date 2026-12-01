@@ -36,6 +36,7 @@ import com.donatodev.bcm_backend.config.TenantContext;
 import com.donatodev.bcm_backend.service.AuditLogService;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import static org.mockito.Mockito.when;
 
 /** OWASP API6: refused abuse is counted, logged and kept, without a flood filling the database. */
 class SecurityEventsTest {
@@ -50,7 +51,7 @@ class SecurityEventsTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         events = new SecurityEvents(audit, transactions, meters, clock);
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr("203.0.113.7");
@@ -97,7 +98,7 @@ class SecurityEventsTest {
     @Test
     @DisplayName("an event is counted and stored with user, organization and address, in a transaction of its own")
     void storesInItsOwnTransaction() {
-        events.record(SecurityEvents.Type.COST_LIMITED, "MlProxyController.askAgent");
+        events.recordEvent(SecurityEvents.Type.COST_LIMITED, "MlProxyController.askAgent");
 
         assertThat(meters.counter("bcm.security.events", "type", "COST_LIMITED").count()).isEqualTo(1.0);
         verify(audit).save("SECURITY_COST_LIMITED", "Security", null, "anna", ORG,
@@ -110,25 +111,25 @@ class SecurityEventsTest {
     @DisplayName("a flood is stored once per ten minutes per user and address, but every event is counted")
     void floodIsThrottled() {
         for (int i = 0; i < 50; i++) {
-            events.record(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
+            events.recordEvent(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
         }
         verify(audit, times(1)).save(eq("SECURITY_RATE_LIMITED"), any(), any(), any(), any(), any());
         assertThat(meters.counter("bcm.security.events", "type", "RATE_LIMITED").count()).isEqualTo(50.0);
 
         clock.advance(SecurityEvents.THROTTLE);
-        events.record(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
+        events.recordEvent(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
         verify(audit, times(2)).save(eq("SECURITY_RATE_LIMITED"), any(), any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("another address or another kind of event is stored on its own")
     void throttleIsPerKey() {
-        events.record(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
-        events.record(SecurityEvents.Type.COST_LIMITED, "x");
+        events.recordEvent(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
+        events.recordEvent(SecurityEvents.Type.COST_LIMITED, "x");
         MockHttpServletRequest other = new MockHttpServletRequest();
         other.setRemoteAddr("198.51.100.9");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(other));
-        events.record(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
+        events.recordEvent(SecurityEvents.Type.RATE_LIMITED, "/auth/login");
 
         verify(audit, times(3)).save(any(), any(), any(), any(), any(), any());
     }
@@ -137,8 +138,8 @@ class SecurityEventsTest {
     @DisplayName("a blocked payment is always stored, however many come")
     void paymentEventsAreNotThrottled() {
         UUID counterparty = UUID.randomUUID();
-        events.record(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, "Counterparty", counterparty, "blocked");
-        events.record(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, "Counterparty", counterparty, "blocked");
+        events.recordEvent(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, "Counterparty", counterparty, "blocked");
+        events.recordEvent(SecurityEvents.Type.SEPA_IBAN_MISMATCH_BLOCKED, "Counterparty", counterparty, "blocked");
 
         verify(audit, times(2)).save("SEPA_IBAN_MISMATCH_BLOCKED", "Counterparty", counterparty, "anna", ORG,
                 "ip=203.0.113.7 | blocked");
@@ -152,7 +153,7 @@ class SecurityEventsTest {
         RequestContextHolder.resetRequestAttributes();
         TenantContext.clear();
 
-        events.record(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "");
+        events.recordEvent(SecurityEvents.Type.REGISTRATION_CODE_REFUSED, "");
 
         verify(audit).save(eq("SECURITY_REGISTRATION_CODE_REFUSED"), eq("Security"), isNull(), isNull(), isNull(),
                 eq("ip=-"));
@@ -163,7 +164,7 @@ class SecurityEventsTest {
     void storeFailureIsSwallowed() {
         doThrow(new IllegalStateException("db down")).when(audit).save(any(), any(), any(), any(), any(), any());
 
-        assertThatCode(() -> events.record(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "x"))
+        assertThatCode(() -> events.recordEvent(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "x"))
                 .doesNotThrowAnyException();
         assertThat(meters.counter("bcm.security.events", "type", "DUPLICATE_PAYMENT_REFUSED").count()).isEqualTo(1.0);
     }
@@ -175,13 +176,13 @@ class SecurityEventsTest {
             MockHttpServletRequest request = new MockHttpServletRequest();
             request.setRemoteAddr("10.0." + (i / 256) + "." + (i % 256));
             RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
-            events.record(SecurityEvents.Type.RATE_LIMITED, null);
+            events.recordEvent(SecurityEvents.Type.RATE_LIMITED, null);
         }
         // The first address was forgotten with the rest, so it is stored again.
         MockHttpServletRequest first = new MockHttpServletRequest();
         first.setRemoteAddr("10.0.0.0");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(first));
-        events.record(SecurityEvents.Type.RATE_LIMITED, null);
+        events.recordEvent(SecurityEvents.Type.RATE_LIMITED, null);
         verify(audit, times(2)).save(any(), any(), any(), any(), any(), eq("ip=10.0.0.0"));
     }
 

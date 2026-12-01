@@ -71,7 +71,9 @@ class OutboundTimeoutsTest {
         String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/slow";
         long start = System.nanoTime();
 
-        assertThatThrownBy(() -> restClientBuilder.build().get().uri(url).retrieve().toBodilessEntity())
+        // retrieve() only prepares the call: the request is sent by toBodilessEntity().
+        var call = restClientBuilder.build().get().uri(url).retrieve();
+        assertThatThrownBy(call::toBodilessEntity)
                 .isInstanceOf(ResourceAccessException.class);
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(10));
     }

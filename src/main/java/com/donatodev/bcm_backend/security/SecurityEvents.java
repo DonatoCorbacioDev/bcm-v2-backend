@@ -139,12 +139,12 @@ public class SecurityEvents {
     }
 
     /** Records a refusal by the current user (if any) from the current request's address. */
-    public void record(Type type, String detail) {
-        record(type, ENTITY_TYPE, null, detail);
+    public void recordEvent(Type type, String detail) {
+        recordEvent(type, ENTITY_TYPE, null, detail);
     }
 
-    /** As {@link #record(Type, String)}, about a given entity (the counterparty of a blocked payment). */
-    public void record(Type type, String entityType, UUID entityId, String detail) {
+    /** As {@link #recordEvent(Type, String)}, about a given entity (the counterparty of a blocked payment). */
+    public void recordEvent(Type type, String entityType, UUID entityId, String detail) {
         store(type, entityType, entityId, currentUsername(), TenantContext.get(), detail);
     }
 
@@ -199,7 +199,7 @@ public class SecurityEvents {
 
     /** Records an authorization refusal of the given request: "GET /api/v1/users". */
     public void accessDenied(HttpServletRequest request) {
-        record(Type.ACCESS_DENIED, request.getMethod() + " " + JwtAuthenticationFilter.loggablePath(request.getRequestURI()));
+        recordEvent(Type.ACCESS_DENIED, request.getMethod() + " " + JwtAuthenticationFilter.loggablePath(request.getRequestURI()));
     }
 
     /** The refused endpoint, by name: "UserController.changeOwnPassword". */
