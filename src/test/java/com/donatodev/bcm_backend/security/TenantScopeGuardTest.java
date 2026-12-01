@@ -47,6 +47,9 @@ class TenantScopeGuardTest {
             "nightly job over every organization: each contract is then handled within its own";
     private static final String VIA_COUNTERPARTY =
             "the counterparty id comes from a counterparty already found in the organization";
+    private static final String TERMS_QUEUE =
+            "AI terms queue worker over every organization, one reading at a time, no request: a reading "
+            + "is shown only through the organization-scoped lookup";
     private static final String USERNAME =
             "usernames are unique across organizations (V51): sign-in and the signed-in user's own lookup";
 
@@ -86,6 +89,9 @@ class TenantScopeGuardTest {
             Map.entry("ManagersRepository.existsByEmail",
                     "sign-up refuses an address already in use anywhere: it answers only yes or no"),
             Map.entry("RiskFeedbackRepository.findByContractManagerIdOrderByCreatedAtDescIdDesc", VIA_MANAGER),
+            Map.entry("ContractTermsAnalysisRepository.findFirstByStatusOrderByRequestedAtAsc", TERMS_QUEUE),
+            Map.entry("ContractTermsAnalysisRepository.findByStatusAndStartedAtBefore", TERMS_QUEUE),
+            Map.entry("ContractTermsAnalysisRepository.claim", TERMS_QUEUE),
             Map.entry("SepaPaymentBatchRepository.findByContractIdOrderByCreatedAtDesc", VIA_CONTRACT),
             Map.entry("SepaPaymentBatchRepository.findByIdAndContractId", VIA_CONTRACT),
             Map.entry("SepaPaymentBatchRepository.findByCreatedAtBefore", "retention job: every organization, by design"),

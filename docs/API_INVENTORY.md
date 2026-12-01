@@ -9,7 +9,7 @@ and the code disagree: don't edit it by hand, regenerate it with
 listed with its reason in `FunctionLevelAuthorizationTest` (OWASP API5). The full
 OpenAPI schema is served at `/api/v1/api-docs` outside production.
 
-143 endpoints.
+144 endpoints.
 
 | Path | Method | Access | Handler |
 |---|---|---|---|
@@ -67,6 +67,7 @@ OpenAPI schema is served at `/api/v1/api-docs` outside production.
 | `/contracts/{contractId}/documents/{documentId}/diff/{otherDocumentId}` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.diffVersions` |
 | `/contracts/{contractId}/documents/{documentId}/download` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.downloadDocument` |
 | `/contracts/{contractId}/documents/{documentId}/extract` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.extractText` |
+| `/contracts/{contractId}/documents/{documentId}/terms/analysis` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.requestTermsAnalysis` |
 | `/contracts/{contractId}/documents/{documentId}/terms` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.readTerms` |
 | `/contracts/{contractId}/documents/{documentId}/versions` | GET | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.getVersions` |
 | `/contracts/{contractId}/documents/{documentId}/versions` | POST | `hasAnyRole('ADMIN','MANAGER')` | `ContractDocumentController.uploadNewVersion` |

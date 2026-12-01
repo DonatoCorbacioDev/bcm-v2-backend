@@ -65,6 +65,7 @@ public class ContractDocumentService {
     private final ContractTermsExtractor termsExtractor;
     private final UploadChecks uploadChecks;
     private final StorageQuotaService storageQuota;
+    private final ContractTermsAnalysisService termsAnalysis;
 
     public ContractDocumentService(ContractDocumentRepository documentRepository,
                                    ContractAccessGuard contractAccessGuard,
@@ -74,8 +75,10 @@ public class ContractDocumentService {
                                    SemanticSearchService semanticSearchService,
                                    ContractTermsExtractor termsExtractor,
                                    UploadChecks uploadChecks,
-                                   StorageQuotaService storageQuota) {
+                                   StorageQuotaService storageQuota,
+                                   ContractTermsAnalysisService termsAnalysis) {
         this.storageQuota = storageQuota;
+        this.termsAnalysis = termsAnalysis;
         this.documentRepository = documentRepository;
         this.contractAccessGuard = contractAccessGuard;
         this.localStorageService = localStorageService;
@@ -203,18 +206,41 @@ public class ContractDocumentService {
     }
 
     /**
-     * Renewal, notice and explicit dates read from the document's text by
-     * fixed rules, each with its source sentence. Uses the text extracted at
-     * upload (backfilled if missing), so no PDF parsing on the usual path.
+     * Renewal, notice and explicit dates read from the document's text, each
+     * with its source sentence: by the fixed rules alone, or, with the AI
+     * reading on, only where the rules and the local model agree
+     * (ContractTermsAnalysisService). Uses the text extracted at upload
+     * (backfilled if missing), so no PDF parsing on the usual path.
      */
     @Transactional
     public ContractTermsDTO readTerms(UUID contractId, UUID documentId) {
+        ContractDocument doc = documentInScope(contractId, documentId);
+        String text = getOrExtractText(doc);
+        return termsAnalysis.view(TenantContext.require(), doc.getId(), text, termsExtractor.extract(text));
+    }
+
+    /**
+     * Queues the local model's reading of the document's terms (about a minute
+     * on the server's CPU), then gives the terms as they stand: the reading's
+     * progress is in their aiStatus. Without the AI reading, just the terms.
+     */
+    @Transactional
+    public ContractTermsDTO requestTermsAnalysis(UUID contractId, UUID documentId) {
+        ContractDocument doc = documentInScope(contractId, documentId);
+        String text = getOrExtractText(doc);
+        UUID orgId = TenantContext.require();
+        if (!text.isBlank()) {
+            termsAnalysis.request(orgId, doc.getId(), text);
+        }
+        return termsAnalysis.view(orgId, doc.getId(), text, termsExtractor.extract(text));
+    }
+
+    private ContractDocument documentInScope(UUID contractId, UUID documentId) {
         Contracts contract = contractAccessGuard.getContractInScope(contractId);
         contractAccessGuard.checkManagerCanAccess(contract);
-        ContractDocument doc = documentRepository.findByIdAndContractId(documentId, contractId)
+        return documentRepository.findByIdAndContractId(documentId, contractId)
                 .orElseThrow(() -> new ContractNotFoundException(
                         String.format(DOC_NOT_FOUND, documentId, contractId)));
-        return new ContractTermsDTO(doc.getId(), termsExtractor.extract(getOrExtractText(doc)));
     }
 
     public ResponseEntity<String> analyzeClauseRisk(UUID contractId, UUID documentId) {

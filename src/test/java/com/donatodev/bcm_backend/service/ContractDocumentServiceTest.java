@@ -76,6 +76,10 @@ class ContractDocumentServiceTest {
     // is measured in ContractTermsExtractorEvaluationTest.
     @Spy private ContractTermsExtractor termsExtractor = new ContractTermsExtractor();
     @Mock private StorageQuotaService storageQuota;
+    // Switched off, as by default: terms come from the rules alone (its own tests cover it on).
+    @Spy private ContractTermsAnalysisService termsAnalysis =
+            new ContractTermsAnalysisService(false, java.time.Duration.ofMinutes(15), null, null, null, null, null,
+                    java.time.Clock.systemUTC());
 
     @InjectMocks
     private ContractDocumentService contractDocumentService;

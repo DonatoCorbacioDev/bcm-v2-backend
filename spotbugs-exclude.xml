@@ -47,6 +47,13 @@
         <Class name="com.donatodev.bcm_backend.service.ManagerService"/>
         <Bug pattern="IMPROPER_UNICODE"/>
     </Match>
+    <!-- IMPROPER_UNICODE in ContractTermsGuards: lower case only to look a model's quote up in
+         the contract's own text and to read Italian number words; never stored, never used to
+         decide access. A wrong match can only drop a proposed value, which the user then fills. -->
+    <Match>
+        <Class name="com.donatodev.bcm_backend.service.ContractTermsGuards"/>
+        <Bug pattern="IMPROPER_UNICODE"/>
+    </Match>
 
     <!-- COOKIE_USAGE in RefreshCookieFactory: the refresh token is meant to be
          in a cookie, the one place a script cannot read it (HttpOnly, Secure,

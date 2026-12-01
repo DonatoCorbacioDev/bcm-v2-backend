@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.controller;
 
 import com.donatodev.bcm_backend.security.CostlyOperation;
+import com.donatodev.bcm_backend.security.DisabledInPublicDemo;
 import java.util.UUID;
 import java.io.IOException;
 import java.util.List;
@@ -105,6 +106,21 @@ public class ContractDocumentController {
             @PathVariable UUID contractId,
             @PathVariable UUID documentId) {
         return ResponseEntity.ok(documentService.readTerms(contractId, documentId));
+    }
+
+    /**
+     * Queues the local model's reading of the document's renewal terms; the
+     * answer is the terms as they stand, the reading's progress in aiStatus.
+     * Off by default and in the public demo: then it only reads the terms.
+     */
+    @PostMapping("/{documentId}/terms/analysis")
+    @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @CostlyOperation(CostlyOperation.Cost.HEAVY)
+    @DisabledInPublicDemo
+    public ResponseEntity<ContractTermsDTO> requestTermsAnalysis(
+            @PathVariable UUID contractId,
+            @PathVariable UUID documentId) {
+        return ResponseEntity.ok(documentService.requestTermsAnalysis(contractId, documentId));
     }
 
     @PostMapping("/{documentId}/extract")

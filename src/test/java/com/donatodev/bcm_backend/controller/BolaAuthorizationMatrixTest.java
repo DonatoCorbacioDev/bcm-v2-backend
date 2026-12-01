@@ -129,6 +129,7 @@ class BolaAuthorizationMatrixTest {
             new Route("GET", "/contracts/{contract}/documents/{document}/diff/{document}", "", true),
             new Route("GET", "/contracts/{contract}/documents/{document}/download", "", true),
             new Route("GET", "/contracts/{contract}/documents/{document}/terms", "", true),
+            new Route("POST", "/contracts/{contract}/documents/{document}/terms/analysis", "", true),
             new Route("POST", "/contracts/{contract}/documents/{document}/extract", "", true),
             new Route("POST", "/contracts/{contract}/documents/{document}/analyze-clause-risk", "", true),
             new Route("DELETE", "/contracts/{contract}/documents/{document}", "", false),

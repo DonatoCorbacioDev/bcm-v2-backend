@@ -422,6 +422,30 @@ class ContractDocumentControllerTest {
             mockMvc.perform(get("/contracts/" + contractId + "/documents/" + uid(999) + "/terms"))
                     .andExpect(status().isNotFound());
         }
+
+        @Test
+        @WithMockUser(roles = "MANAGER")
+        @DisplayName("POST .../terms/analysis queues the AI reading and answers with the terms and its status")
+        void shouldQueueTheAiReading() throws Exception {
+            when(contractDocumentService.requestTermsAnalysis(any(UUID.class), any(UUID.class))).thenReturn(
+                    new ContractTermsDTO(uid(1), java.util.List.of(),
+                            java.util.List.of("Il contratto si rinnova tacitamente salvo disdetta di 60 giorni."),
+                            ContractTermsDTO.AiStatus.PENDING));
+
+            mockMvc.perform(post("/contracts/" + contractId + "/documents/" + uid(1) + "/terms/analysis"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.aiStatus").value("PENDING"))
+                    .andExpect(jsonPath("$.terms").isEmpty())
+                    .andExpect(jsonPath("$.clauses[0]").value("Il contratto si rinnova tacitamente salvo disdetta di 60 giorni."));
+        }
+
+        @Test
+        @WithMockUser(roles = "USER")
+        @DisplayName("POST .../terms/analysis is refused to a plain user")
+        void shouldRefuseAiReadingToUser() throws Exception {
+            mockMvc.perform(post("/contracts/" + contractId + "/documents/" + uid(1) + "/terms/analysis"))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     @Nested
