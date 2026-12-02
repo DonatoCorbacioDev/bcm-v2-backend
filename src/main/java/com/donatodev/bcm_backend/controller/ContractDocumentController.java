@@ -115,7 +115,7 @@ public class ContractDocumentController {
      */
     @PostMapping("/{documentId}/terms/analysis")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
-    @CostlyOperation(CostlyOperation.Cost.HEAVY)
+    @CostlyOperation(CostlyOperation.Cost.LLM)
     @DisabledInPublicDemo
     public ResponseEntity<ContractTermsDTO> requestTermsAnalysis(
             @PathVariable UUID contractId,

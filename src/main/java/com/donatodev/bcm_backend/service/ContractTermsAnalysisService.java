@@ -37,6 +37,7 @@ import com.donatodev.bcm_backend.dto.ContractTermsDTO.Term;
 import com.donatodev.bcm_backend.entity.ContractDocument;
 import com.donatodev.bcm_backend.entity.ContractTermsAnalysis;
 import com.donatodev.bcm_backend.entity.ContractTermsAnalysis.Status;
+import com.donatodev.bcm_backend.exception.TooManyRequestsException;
 import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.security.PublicDemoGuard;
@@ -62,6 +63,9 @@ public class ContractTermsAnalysisService {
     private static final Logger logger = LoggerFactory.getLogger(ContractTermsAnalysisService.class);
     private static final TypeReference<Map<Field, ModelAnswer>> ANSWERS = new TypeReference<>() { };
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** Readings one organization may have waiting or running at once. */
+    static final int MAX_WAITING_PER_ORG = 10;
+    private static final List<Status> WAITING = List.of(Status.PENDING, Status.RUNNING);
 
     private final boolean enabled;
     private final Duration stuckAfter;
@@ -160,6 +164,7 @@ public class ContractTermsAnalysisService {
         if (existing.isPresent()) {
             ContractTermsAnalysis a = existing.get();
             if (a.getStatus() == Status.FAILED) {
+                requireRoomInQueue(orgId);
                 a.setStatus(Status.PENDING);
                 a.setErrorCode(null);
                 a.setRequestedAt(clock.instant());
@@ -169,6 +174,7 @@ public class ContractTermsAnalysisService {
             }
             return;
         }
+        requireRoomInQueue(orgId);
         repository.save(ContractTermsAnalysis.builder()
                 .orgId(orgId)
                 .documentId(documentId)
@@ -177,6 +183,19 @@ public class ContractTermsAnalysisService {
                 .model(model.getObject().name())
                 .requestedAt(clock.instant())
                 .build());
+    }
+
+    /**
+     * One queue serves every organization, a reading takes about a minute:
+     * an organization with this many readings waiting or running asks for
+     * more once they are done, so no one waits hours behind another's archive.
+     */
+    private void requireRoomInQueue(UUID orgId) {
+        long waiting = repository.countByOrgIdAndStatusIn(orgId, WAITING);
+        if (waiting >= MAX_WAITING_PER_ORG) {
+            throw new TooManyRequestsException("Ci sono già " + waiting
+                    + " documenti in lettura con l'AI: chiedi gli altri quando avranno finito");
+        }
     }
 
     /**

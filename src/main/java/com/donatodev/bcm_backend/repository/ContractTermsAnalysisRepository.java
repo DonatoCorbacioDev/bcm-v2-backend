@@ -23,6 +23,9 @@ public interface ContractTermsAnalysisRepository extends JpaRepository<ContractT
     /** The reading of this exact text of this document, in this organization. */
     Optional<ContractTermsAnalysis> findByOrgIdAndDocumentIdAndTextSha256(UUID orgId, UUID documentId, String textSha256);
 
+    /** How many readings of this organization are in these states (waiting or running). */
+    long countByOrgIdAndStatusIn(UUID orgId, java.util.Collection<Status> statuses);
+
     /** The oldest waiting reading: the queue runs one at a time, first come first served. */
     Optional<ContractTermsAnalysis> findFirstByStatusOrderByRequestedAtAsc(Status status);
 

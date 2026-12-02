@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +48,7 @@ import com.donatodev.bcm_backend.dto.ContractTermsDTO.Term;
 import com.donatodev.bcm_backend.entity.ContractDocument;
 import com.donatodev.bcm_backend.entity.ContractTermsAnalysis;
 import com.donatodev.bcm_backend.entity.ContractTermsAnalysis.Status;
+import com.donatodev.bcm_backend.exception.TooManyRequestsException;
 import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.security.PublicDemoGuard;
@@ -191,6 +193,25 @@ class ContractTermsAnalysisServiceTest {
             service(true).request(ORG, DOC, TEXT);
             assertThat(failed.getStatus()).isEqualTo(Status.PENDING);
             assertThat(failed.getErrorCode()).isNull();
+        }
+
+        @Test
+        @DisplayName("an organization with its share of the queue taken waits: no new reading, no failed one queued again")
+        void queueShareTaken() {
+            when(repository.countByOrgIdAndStatusIn(ORG, List.of(Status.PENDING, Status.RUNNING)))
+                    .thenReturn((long) ContractTermsAnalysisService.MAX_WAITING_PER_ORG);
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.empty());
+            ContractTermsAnalysisService service = service(true);
+
+            assertThatThrownBy(() -> service.request(ORG, DOC, TEXT))
+                    .isInstanceOf(TooManyRequestsException.class)
+                    .hasMessage("Ci sono già 10 documenti in lettura con l'AI: chiedi gli altri quando avranno finito");
+
+            ContractTermsAnalysis failed = analysis(Status.FAILED);
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.of(failed));
+            assertThatThrownBy(() -> service.request(ORG, DOC, TEXT)).isInstanceOf(TooManyRequestsException.class);
+            assertThat(failed.getStatus()).isEqualTo(Status.FAILED);
+            verify(repository, never()).save(any());
         }
 
         @Test
