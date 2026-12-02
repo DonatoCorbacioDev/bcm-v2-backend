@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import org.mockito.InjectMocks;
@@ -488,6 +489,108 @@ class UserServiceTest {
         private void signedInAs(String username) {
             SecurityContextHolder.getContext().setAuthentication(
                     UsernamePasswordAuthenticationToken.authenticated(username, null, List.of()));
+        }
+
+        @Test
+        @DisplayName("A blank password in an update is no password: the current one stays, sessions stay open")
+        void blankPasswordIsNoPassword() {
+            Managers manager = Managers.builder().id(uid(2)).build();
+            Roles role = Roles.builder().id(uid(3)).role("MANAGER").build();
+            Users user = Users.builder().id(uid(1)).username("bob").passwordHash("current-hash").manager(manager).role(role).build();
+            UserDTO dto = new UserDTO(uid(1), "bob", "   ", uid(2), uid(3), null, null);
+            when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(user));
+            when(managersRepository.findByIdAndOrganizationId(uid(2), TENANT)).thenReturn(Optional.of(manager));
+            when(rolesRepository.findById(uid(3))).thenReturn(Optional.of(role));
+            when(usersRepository.save(user)).thenReturn(user);
+
+            userService.updateUser(uid(1), dto);
+
+            assertEquals("current-hash", user.getPasswordHash());
+            verify(sessionRevocationService, never()).credentialsChanged(any());
+            verify(reauthenticationService, never()).require();
+        }
+
+        @Test
+        @DisplayName("Granting the right to approve contracts is a change of privilege: it asks the password again")
+        void approverRightIsAPrivilege() {
+            signedInAs("boss");
+            Managers manager = Managers.builder().id(uid(2)).build();
+            Roles role = Roles.builder().id(uid(3)).role("MANAGER").build();
+            Users user = Users.builder().id(uid(1)).username("bob").passwordHash("h").manager(manager).role(role).build();
+            UserDTO dto = new UserDTO(uid(1), "bob", null, uid(2), uid(3), null, null, true);
+            when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(user));
+            when(managersRepository.findByIdAndOrganizationId(uid(2), TENANT)).thenReturn(Optional.of(manager));
+            when(rolesRepository.findById(uid(3))).thenReturn(Optional.of(role));
+            when(usersRepository.save(user)).thenReturn(user);
+
+            userService.updateUser(uid(1), dto);
+
+            verify(reauthenticationService).require();
+            assertTrue(user.isCanApproveContracts());
+        }
+
+        @Test
+        @DisplayName("An administrator moves their own account to another manager: asked the password, their session stays")
+        void adminRelinksThemselves() {
+            signedInAs("boss");
+            Roles adminRole = Roles.builder().id(uid(4)).role("ADMIN").build();
+            Managers mine = Managers.builder().id(uid(9)).build();
+            Users boss = Users.builder().id(uid(1)).username("boss").passwordHash("h")
+                    .manager(Managers.builder().id(uid(2)).build()).role(adminRole).build();
+            UserDTO dto = new UserDTO(uid(1), "boss", null, uid(9), uid(4), null, null);
+            when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(boss));
+            when(managersRepository.findByIdAndOrganizationId(uid(9), TENANT)).thenReturn(Optional.of(mine));
+            when(rolesRepository.findById(uid(4))).thenReturn(Optional.of(adminRole));
+            when(usersRepository.save(boss)).thenReturn(boss);
+
+            userService.updateUser(uid(1), dto);
+
+            verify(reauthenticationService).require();
+            verify(sessionRevocationService, never()).credentialsChanged(any());
+            assertEquals(uid(9), boss.getManager().getId());
+        }
+
+        @Test
+        @DisplayName("A manager relinks their own account: no session of theirs is ended")
+        void managerRelinksThemselves() {
+            signedInAs("bob");
+            Roles managerRole = Roles.builder().id(uid(3)).role("MANAGER").build();
+            Users bob = Users.builder().id(uid(1)).username("bob").passwordHash("h")
+                    .manager(Managers.builder().id(uid(2)).build()).role(managerRole).build();
+            when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(bob));
+            when(managersRepository.findByIdAndOrganizationId(uid(9), TENANT))
+                    .thenReturn(Optional.of(Managers.builder().id(uid(9)).build()));
+            when(usersRepository.save(bob)).thenReturn(bob);
+
+            userService.updateUserPartial(uid(1), null, null, uid(9), null);
+
+            verify(sessionRevocationService, never()).credentialsChanged(any());
+        }
+
+        @Test
+        @DisplayName("An administrator can be demoted while another remains, or when not tied to an organization")
+        void demotionWithAnotherAdmin() {
+            signedInAs("boss");
+            Organization org = Organization.builder().id(TENANT).build();
+            Roles adminRole = Roles.builder().id(uid(4)).role("ADMIN").build();
+            Roles managerRole = Roles.builder().id(uid(3)).role("MANAGER").build();
+            Users anna = Users.builder().id(uid(1)).username("anna").passwordHash("h").role(adminRole).organization(org).build();
+            Users boss = Users.builder().id(uid(5)).username("boss").role(adminRole).organization(org).build();
+            when(usersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(anna));
+            when(rolesRepository.findByRole("MANAGER")).thenReturn(Optional.of(managerRole));
+            when(usersRepository.findByOrganizationIdAndRoleRole(TENANT, "ADMIN")).thenReturn(List.of(anna, boss));
+            when(usersRepository.save(anna)).thenReturn(anna);
+
+            userService.updateUserPartial(uid(1), null, "MANAGER", null, null);
+            assertEquals("MANAGER", anna.getRole().getRole());
+
+            Users orphan = Users.builder().id(uid(6)).username("old-admin").passwordHash("h").role(adminRole).build();
+            when(usersRepository.findByIdAndOrganizationId(uid(6), TENANT)).thenReturn(Optional.of(orphan));
+            when(usersRepository.save(orphan)).thenReturn(orphan);
+
+            userService.updateUserPartial(uid(6), null, "MANAGER", null, null);
+            assertEquals("MANAGER", orphan.getRole().getRole());
+            verify(auditLogService).save(eq("ROLE_CHANGED"), eq("User"), eq(uid(6)), eq("boss"), isNull(), any());
         }
 
         @Test

@@ -176,6 +176,31 @@ class ContractWorkflowServiceTest {
 
             assertEquals(WorkflowStage.APPROVED, contract.getWorkflowStage());
         }
+
+        @Test
+        @DisplayName("no profile, no assignee, an earlier rejection, a submitter gone: none of these makes it self-approval")
+        void partialHistoryIsNotSelfApproval() {
+            Users approver = userWithRole("MANAGER", true);
+            Contracts unassigned = contractWithStage(WorkflowStage.IN_REVIEW);
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(unassigned);
+            when(currentUserResolver.resolve()).thenReturn(approver);
+            ContractWorkflowEvent rejectedByApprover = ContractWorkflowEvent.builder()
+                    .action(WorkflowAction.REJECT).actor(approver).build();
+            ContractWorkflowEvent submittedByAccountGone = ContractWorkflowEvent.builder()
+                    .action(WorkflowAction.SUBMIT).actor(null).build();
+            when(eventRepository.findByContractIdOrderByCreatedAtAsc(CONTRACT_ID))
+                    .thenReturn(java.util.List.of(rejectedByApprover, submittedByAccountGone));
+
+            workflowService.approve(CONTRACT_ID);
+            assertEquals(WorkflowStage.APPROVED, unassigned.getWorkflowStage());
+
+            Users withProfile = approverWithProfile();
+            Contracts alsoUnassigned = contractWithStage(WorkflowStage.IN_REVIEW);
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(alsoUnassigned);
+            when(currentUserResolver.resolve()).thenReturn(withProfile);
+            workflowService.approve(CONTRACT_ID);
+            assertEquals(WorkflowStage.APPROVED, alsoUnassigned.getWorkflowStage());
+        }
     }
 
     @Nested

@@ -463,7 +463,7 @@ public class UserService {
 
 	/** User-chosen text going into a subject: a line break there would start a new mail header. */
 	private static String oneLine(String value) {
-		return value == null ? "" : value.replaceAll("[\r\n]+", " ");
+		return value.replaceAll("[\r\n]+", " ");
 	}
 
 	private static String organizationName(Managers manager) {
@@ -646,7 +646,8 @@ public class UserService {
 
 	private static boolean sameManager(Managers current, Managers next) {
 		UUID currentId = current == null ? null : current.getId();
-		UUID nextId = next == null ? null : next.getId();
+		// Never null: both callers pass the manager the account is being moved to.
+		UUID nextId = next.getId();
 		return java.util.Objects.equals(currentId, nextId);
 	}
 
