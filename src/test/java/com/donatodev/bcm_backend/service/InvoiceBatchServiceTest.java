@@ -187,8 +187,8 @@ class InvoiceBatchServiceTest {
     }
 
     private void storedIn(long contractId) throws Exception {
-        when(invoiceService.storeCheckedInvoice(eq(uid(contractId)), eq(file.name()), eq(xml), any()))
-                .thenReturn(mock(ElectronicInvoiceDTO.class));
+        ElectronicInvoiceDTO stored = mock(ElectronicInvoiceDTO.class);
+        when(invoiceService.storeCheckedInvoice(eq(uid(contractId)), eq(file.name()), eq(xml), any())).thenReturn(stored);
     }
 
     @Test
