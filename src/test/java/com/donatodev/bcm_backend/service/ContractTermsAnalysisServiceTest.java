@@ -67,7 +67,7 @@ class ContractTermsAnalysisServiceTest {
     private final ContractTermsAnalysisRepository repository = mock(ContractTermsAnalysisRepository.class);
     private final ContractDocumentRepository documents = mock(ContractDocumentRepository.class);
     private final ContractTermsModel model = mock(ContractTermsModel.class);
-    private final PublicDemoGuard demoGuard = new PublicDemoGuard("demo", null);
+    private final PublicDemoGuard demoGuard = new PublicDemoGuard("demo", "", null);
     private final TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
 
     @SuppressWarnings("unchecked")

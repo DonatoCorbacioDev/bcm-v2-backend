@@ -3,12 +3,15 @@ package com.donatodev.bcm_backend.security;
 import static com.donatodev.bcm_backend.support.TestIds.uid;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -42,10 +45,12 @@ import com.donatodev.bcm_backend.service.UserService;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@TestPropertySource(properties = "bcm.demo.locked-username=demo")
+@TestPropertySource(properties = {"bcm.demo.locked-username=demo", "bcm.demo.read-only-username=demo-admin"})
 class PublicDemoGuardTest {
 
     private static final String DISABLED = "Accesso negato: nella demo pubblica questa azione è disattivata";
+    private static final String READ_ONLY =
+            "Accesso negato: nella demo da amministratore puoi guardare tutto, ma non modificare nulla";
     private static final String PASSWORD_BODY =
             "{\"currentPassword\":\"OldPass#2026\",\"newPassword\":\"NewPass#2026\"}";
     private static final String VALUE_BODY =
@@ -113,6 +118,39 @@ class PublicDemoGuardTest {
     }
 
     @Nested
+    @DisplayName("as the public demo's administrator, who only looks")
+    @WithMockUser(username = "demo-admin", roles = "ADMIN")
+    class AsReadOnlyAdmin {
+
+        @Test
+        @DisplayName("can't invite anyone, delete users or change anything")
+        void writesRefused() throws Exception {
+            mockMvc.perform(post("/users/invite").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"username\":\"someone@example.com\",\"role\":\"MANAGER\"}"))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").value(READ_ONLY));
+            mockMvc.perform(delete("/users/" + uid(3))).andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").value(READ_ONLY));
+            mockMvc.perform(patch("/contracts/" + uid(1) + "/invoices/" + uid(2) + "/payment-details").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"supplierIban\":\"IT60X0542811101000000123456\"}"))
+                    .andExpect(status().isForbidden());
+            verify(userService, never()).inviteUser(anyString(), anyString(), any());
+            verify(userService, never()).deleteUser(any(UUID.class));
+            verify(electronicInvoiceService, never()).updatePaymentDetails(any(UUID.class), any(UUID.class), any());
+            verify(securityEvents).recordEvent(SecurityEvents.Type.DEMO_BLOCKED, "UserController.invite");
+        }
+
+        @Test
+        @DisplayName("reads what an administrator reads, and may still sign out")
+        void readsAndSignsOut() throws Exception {
+            mockMvc.perform(get("/users")).andExpect(status().isOk());
+            mockMvc.perform(post("/auth/logout"))
+                    .andExpect(result -> assertNotEquals(403, result.getResponse().getStatus()));
+            verify(userService).getAllUsers();
+        }
+    }
+
+    @Nested
     @DisplayName("as any other account")
     @WithMockUser(username = "marco", roles = "MANAGER")
     class AsSomeoneElse {
@@ -133,19 +171,29 @@ class PublicDemoGuardTest {
     @Test
     @DisplayName("locks nobody when the setting is empty")
     void emptySettingLocksNobody() {
-        PublicDemoGuard guard = new PublicDemoGuard("", securityEvents);
+        PublicDemoGuard guard = new PublicDemoGuard("", "", securityEvents);
         assertFalse(guard.isPublicDemo("demo"));
         assertFalse(guard.isPublicDemo(null));
-        assertTrue(new PublicDemoGuard(" demo ", securityEvents).isPublicDemo("demo"));
+        assertTrue(new PublicDemoGuard(" demo ", null, securityEvents).isPublicDemo("demo"));
+    }
+
+    @Test
+    @DisplayName("the administrator account is a public demo account too, the only one that just looks")
+    void readOnlyAccount() {
+        PublicDemoGuard guard = new PublicDemoGuard("demo", " demo-admin ", securityEvents);
+        assertTrue(guard.isPublicDemo("demo-admin"));
+        assertTrue(guard.isReadOnlyDemo("demo-admin"));
+        assertFalse(guard.isReadOnlyDemo("demo"));
+        assertFalse(guard.isReadOnlyDemo(null));
     }
 
     @Test
     @DisplayName("locks nobody without the setting, and ignores requests that aren't controller methods")
     void nullSettingAndStaticResources() {
-        PublicDemoGuard guard = new PublicDemoGuard(null, securityEvents);
+        PublicDemoGuard guard = new PublicDemoGuard(null, null, securityEvents);
         assertFalse(guard.isPublicDemo("demo"));
 
-        PublicDemoGuard locked = new PublicDemoGuard("demo", securityEvents);
+        PublicDemoGuard locked = new PublicDemoGuard("demo", "", securityEvents);
         assertTrue(locked.preHandle(null, null, new Object()));
     }
 }

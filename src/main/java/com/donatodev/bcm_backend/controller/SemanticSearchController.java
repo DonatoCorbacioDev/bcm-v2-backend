@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.donatodev.bcm_backend.dto.SemanticSearchRequestDTO;
 import com.donatodev.bcm_backend.dto.SemanticSearchResultDTO;
 import com.donatodev.bcm_backend.service.SemanticSearchService;
+import com.donatodev.bcm_backend.security.AllowedInReadOnlyDemo;
 
 import jakarta.validation.Valid;
 
@@ -36,6 +37,7 @@ public class SemanticSearchController {
         this.semanticSearchService = semanticSearchService;
     }
 
+    @AllowedInReadOnlyDemo
     @PostMapping("/semantic")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     @CostlyOperation(CostlyOperation.Cost.HEAVY)

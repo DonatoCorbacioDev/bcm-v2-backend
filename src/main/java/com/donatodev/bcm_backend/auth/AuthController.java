@@ -21,6 +21,7 @@ import com.donatodev.bcm_backend.dto.*;
 import com.donatodev.bcm_backend.exception.RefreshTokenException;
 import com.donatodev.bcm_backend.service.*;
 import com.donatodev.bcm_backend.service.RefreshTokenService;
+import com.donatodev.bcm_backend.security.AllowedInReadOnlyDemo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -158,6 +159,7 @@ public class AuthController {
         return ResponseEntity.ok(new ReauthResponse(reauthenticationService.confirm(request.password(), request.code())));
     }
 
+    @AllowedInReadOnlyDemo
     @PostMapping("/refresh")
     public ResponseEntity<AccessTokenResponse> refresh(HttpServletRequest request) {
         // Read by the factory: the cookie's name depends on whether it is Secure.
@@ -171,6 +173,7 @@ public class AuthController {
                 .body(new AccessTokenResponse(rotated.accessToken()));
     }
 
+    @AllowedInReadOnlyDemo
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(HttpServletRequest request) {
         String refreshToken = refreshCookieFactory.read(request);
