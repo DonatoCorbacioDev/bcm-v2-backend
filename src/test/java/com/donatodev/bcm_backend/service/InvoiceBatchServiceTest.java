@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import com.donatodev.bcm_backend.config.TenantContext;
 import com.donatodev.bcm_backend.dto.ElectronicInvoiceDTO;
@@ -37,6 +39,7 @@ import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Counterparty;
 import com.donatodev.bcm_backend.entity.FinancialValues;
+import com.donatodev.bcm_backend.exception.DuplicateInvoiceException;
 import com.donatodev.bcm_backend.exception.UnsafeFileException;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
@@ -175,5 +178,129 @@ class InvoiceBatchServiceTest {
         InvoiceBatchItemDTO item = only();
         assertThat(item.status()).isEqualTo(InvoiceBatchStatus.UNREADABLE);
         assertThat(item.message()).isEqualTo("Il file non è una FatturaPA");
+    }
+
+    private void invoiceOn(String vat, LocalDate date, BigDecimal taxable, BigDecimal total) {
+        when(uploadChecks.fatturaPaContent(file.name(), file.bytes())).thenReturn(xml);
+        when(parser.parse(xml)).thenReturn(new FatturaPaInvoiceData("Nuvola", vat, "TD01", "FT-1", date,
+                total, "EUR", List.of(), null, null, null, taxable, null, null, null));
+    }
+
+    private void storedIn(long contractId) throws Exception {
+        when(invoiceService.storeCheckedInvoice(eq(uid(contractId)), eq(file.name()), eq(xml), any()))
+                .thenReturn(mock(ElectronicInvoiceDTO.class));
+    }
+
+    @Test
+    @DisplayName("a technical error message is never shown: a plain sentence takes its place")
+    void technicalMessagesStayHidden() throws Exception {
+        when(uploadChecks.fatturaPaContent(file.name(), file.bytes()))
+                .thenThrow(new IllegalStateException("org.xml.sax.SAXParseException: Content is not allowed in prolog"));
+
+        assertThat(only().message()).isEqualTo("Non è una fattura FatturaPA leggibile");
+    }
+
+    @Test
+    @DisplayName("an invoice without the supplier's VAT number matches no counterparty")
+    void noVatNumber() throws Exception {
+        invoiceOn(null, MARCH_15, new BigDecimal("100.00"), null);
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.NO_CONTRACT);
+        assertThat(item.counterpartyId()).isNull();
+    }
+
+    @Test
+    @DisplayName("an invoice dated outside every contract goes to the only active one (a late or early invoice)")
+    void lateInvoiceGoesToTheActiveContract() throws Exception {
+        invoiceOn("IT07824150960", LocalDate.of(2027, Month.FEBRUARY, 3), new BigDecimal("100.00"), null);
+        Contracts expired = contract(10, "OLD");
+        expired.setStatus(ContractStatus.EXPIRED);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG))
+                .thenReturn(List.of(expired, contract(11, "NOW")));
+        storedIn(11);
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.ASSIGNED);
+        assertThat(item.contractNumber()).isEqualTo("NOW");
+    }
+
+    @Test
+    @DisplayName("an invoice without a date: the active contract, and open-ended dates count as in force")
+    void undatedInvoice() throws Exception {
+        invoiceOn("IT07824150960", null, new BigDecimal("100.00"), null);
+        Contracts openEnded = contract(10, "OPEN");
+        openEnded.setStartDate(null);
+        openEnded.setEndDate(null);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(openEnded));
+        storedIn(10);
+
+        assertThat(only().contractNumber()).isEqualTo("OPEN");
+    }
+
+    @Test
+    @DisplayName("without a taxable amount, the total is used; with no amount at all, several contracts stay the user's choice")
+    void amountFallbacks() throws Exception {
+        invoiceOn("IT07824150960", MARCH_15, null, new BigDecimal("100.00"));
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG))
+                .thenReturn(List.of(contract(10, "CLOUD"), contract(11, "BACKUP")));
+        when(financialValuesRepository.findByContractId(uid(10))).thenReturn(List.of(expected(3, 100.0)));
+        when(financialValuesRepository.findByContractId(uid(11))).thenReturn(List.of(expected(4, 100.0)));
+        storedIn(10);
+
+        InvoiceBatchItemDTO item = only();
+        assertThat(item.contractNumber()).isEqualTo("CLOUD");
+        assertThat(item.taxableAmount()).isEqualByComparingTo("100.00");
+
+        org.mockito.Mockito.reset(parser);
+        when(parser.parse(xml)).thenReturn(new FatturaPaInvoiceData("Nuvola", "IT07824150960", "TD04", "NC-1", MARCH_15,
+                BigDecimal.ZERO, "EUR", List.of(), null, null, null, null, null, null, null));
+        assertThat(only().status()).isEqualTo(InvoiceBatchStatus.AMBIGUOUS);
+    }
+
+    @Test
+    @DisplayName("an invoice already loaded is reported as such, with the contract it is in")
+    void duplicate() throws Exception {
+        invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(contract(10, "CLOUD")));
+        when(invoiceService.storeCheckedInvoice(eq(uid(10)), eq(file.name()), eq(xml), any()))
+                .thenThrow(new DuplicateInvoiceException("Fattura già caricata"));
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.DUPLICATE);
+        assertThat(item.contractNumber()).isEqualTo("CLOUD");
+    }
+
+    @Test
+    @DisplayName("a contract the responsabile may not reach is reported as none of theirs")
+    void notTheirContract() throws Exception {
+        invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(contract(10, "CLOUD")));
+        when(invoiceService.storeCheckedInvoice(eq(uid(10)), eq(file.name()), eq(xml), any()))
+                .thenThrow(new AccessDeniedException("denied"));
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.NO_CONTRACT);
+        assertThat(item.message()).isEqualTo("Nessun contratto assegnato a te con questo fornitore");
+        assertThat(item.contractId()).isNull();
+    }
+
+    @Test
+    @DisplayName("a storage failure refuses that invoice only, with a readable reason")
+    void storageFailure() throws Exception {
+        invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(contract(10, "CLOUD")));
+        when(invoiceService.storeCheckedInvoice(eq(uid(10)), eq(file.name()), eq(xml), any()))
+                .thenThrow(new IOException("disk full"));
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.REFUSED);
+        assertThat(item.message()).isEqualTo("disk full");
+        assertThat(item.counterpartyId()).isEqualTo(uid(5));
     }
 }

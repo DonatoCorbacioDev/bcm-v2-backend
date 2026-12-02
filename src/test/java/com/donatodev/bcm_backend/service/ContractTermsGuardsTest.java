@@ -187,4 +187,93 @@ class ContractTermsGuardsTest {
         assertThat(passages).allSatisfy(p -> assertThat(p.length()).isLessThanOrEqualTo(
                 ContractTermsPassages.WINDOW * ContractTermsPassages.LIMIT));
     }
+
+    @Nested
+    @DisplayName("the smaller rules: units, dates, numbers in words, conflicts")
+    class SmallerRules {
+
+        @Test
+        @DisplayName("a model value in the rules' units: years in months, months of notice in days, yes and no")
+        void rulesForm() {
+            assertThat(ContractTermsGuards.rulesForm(Field.RENEWAL_MONTHS, "1", "anni")).isEqualTo("12");
+            assertThat(ContractTermsGuards.rulesForm(Field.NOTICE_DAYS, "2", "mesi")).isEqualTo("60");
+            assertThat(ContractTermsGuards.rulesForm(Field.NOTICE_DAYS, "90", null)).isEqualTo("90");
+            assertThat(ContractTermsGuards.rulesForm(Field.NOTICE_DAYS, "1,5", "giorni")).isEqualTo("1");
+            assertThat(ContractTermsGuards.rulesForm(Field.NOTICE_DAYS, "novanta", "giorni")).isNull();
+            assertThat(ContractTermsGuards.rulesForm(Field.AUTO_RENEW, " Sì ", null)).isEqualTo("true");
+            assertThat(ContractTermsGuards.rulesForm(Field.AUTO_RENEW, "no", null)).isEqualTo("false");
+            assertThat(ContractTermsGuards.rulesForm(Field.AUTO_RENEW, "forse", null)).isNull();
+            assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, "2026-12-31", null)).isEqualTo("2026-12-31");
+            assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, "31/12/2026", null)).isNull();
+            assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, " ", null)).isNull();
+        }
+
+        @Test
+        @DisplayName("a value is refused without a quote, with a quote not in the text, or when it cannot be read")
+        void quoteMustBeThere() {
+            String quote = "almeno novanta giorni prima della scadenza";
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS, found("90", "giorni", " "), TEXT)).isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS,
+                    found("90", "giorni", "almeno novanta giorni prima del rinnovo"), TEXT)).isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS, found("tanti", "giorni", quote), TEXT)).isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS, new ModelAnswer("found", "90", "giorni", null), TEXT))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS, null, TEXT)).isNull();
+        }
+
+        @Test
+        @DisplayName("a date must be in its quote, day and month with or without the leading zero")
+        void dateInQuote() {
+            String text = "Il contratto decorre dal 1/3/2026 e scade il 31/12/2026.";
+            assertThat(ContractTermsGuards.checkedModelValue(Field.START_DATE, found("2026-03-01", null, "decorre dal 1/3/2026"), text))
+                    .isEqualTo("2026-03-01");
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-12-31", null, "scade il 31/12/2026"), text))
+                    .isEqualTo("2026-12-31");
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-12-30", null, "scade il 31/12/2026"), text))
+                    .isNull();
+        }
+
+        @Test
+        @DisplayName("months of renewal written as years in the quote ('di due anni') are accepted")
+        void yearsInTheQuote() {
+            String text = "Il contratto si rinnova tacitamente di due anni in due anni.";
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS,
+                    found("24", "mesi", "si rinnova tacitamente di due anni in due anni"), text)).isEqualTo("24");
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS,
+                    found("36", "mesi", "si rinnova tacitamente di due anni in due anni"), text)).isNull();
+        }
+
+        @Test
+        @DisplayName("several notices, or a period and 'a tempo indeterminato', are a conflict; no text, none")
+        void conflicts() {
+            assertThat(ContractTermsGuards.conflictingFields("Disdetta con 30 giorni. Per il servizio B disdetta con 60 giorni."))
+                    .containsExactly(Field.NOTICE_DAYS);
+            assertThat(ContractTermsGuards.conflictingFields(
+                    "Il servizio A si rinnova per 12 mesi. Il servizio B si rinnova a tempo indeterminato."))
+                    .containsExactly(Field.RENEWAL_MONTHS);
+            assertThat(ContractTermsGuards.conflictingFields(null)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("numbers in figures and in words; an absurdly long figure counts as nothing")
+        void numbersIn() {
+            assertThat(ContractTermsGuards.numbersIn("sessanta giorni, 12345678901 euro")).contains(60, 0);
+        }
+
+        @Test
+        @DisplayName("the context of a quote not in the text, or empty, is the quote itself")
+        void contextOfMissingQuote() {
+            assertThat(ContractTermsGuards.contextOf("non presente", TEXT)).isEqualTo("non presente");
+            assertThat(ContractTermsGuards.contextOf(" ", null)).isEqualTo(" ");
+        }
+
+        @Test
+        @DisplayName("a template still to fill in proposes nothing, whatever rules and model agree on")
+        void templateProposesNothing() {
+            String template = "Il contratto si rinnova tacitamente salvo disdetta da inviarsi almeno ____ giorni prima. ☐ Si";
+            List<Term> rules = List.of(rule(Field.AUTO_RENEW, "true", "si rinnova tacitamente"));
+            assertThat(ContractTermsGuards.agreement(rules, Map.of(Field.AUTO_RENEW, found("true", null, "si rinnova tacitamente")),
+                    template)).isEmpty();
+        }
+    }
 }

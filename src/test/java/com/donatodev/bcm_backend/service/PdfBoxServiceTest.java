@@ -348,6 +348,29 @@ class PdfBoxServiceTest {
             verify(ocrService, never()).extractText(any());
             assertTrue(PdfBoxService.ocrDpiFor(new PDPage(new PDRectangle(20000, 20000))) < 0);
         }
+
+        @Test
+        @DisplayName("ocrDpiFor: a page with no size, or a broken box, is not drawn")
+        void shouldSkipPageWithoutSize() {
+            assertTrue(PdfBoxService.ocrDpiFor(new PDPage(new PDRectangle(0, 0))) < 0);
+            assertTrue(PdfBoxService.ocrDpiFor(new PDPage(new PDRectangle(Float.NaN, 500))) < 0);
+        }
+
+        @Test
+        @DisplayName("extractRawText: interrupted while waiting for an OCR slot, the document is kept without text")
+        void shouldGiveUpOcrWhenInterrupted() {
+            Thread.currentThread().interrupt();
+            try {
+                String result = pdfBoxService.extractRawText(scannedSinglePagePdf);
+
+                assertEquals("", result);
+                verify(ocrService, never()).extractText(any());
+                // The interruption is kept for whoever runs this thread.
+                assertTrue(Thread.currentThread().isInterrupted());
+            } finally {
+                Thread.interrupted();
+            }
+        }
     }
 
     private static byte[] blankPdf(float widthPt, float heightPt) throws IOException {

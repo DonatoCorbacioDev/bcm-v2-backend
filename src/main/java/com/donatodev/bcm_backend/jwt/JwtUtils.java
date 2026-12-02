@@ -196,7 +196,7 @@ public class JwtUtils {
      * and no other endpoint accepts it.
      */
     public String generateReauthToken(Users user) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         UUID orgId = user.getOrganization() != null ? user.getOrganization().getId() : null;
         return baseToken(user.getUsername(), AUDIENCE_REAUTH, now, now.plusMillis(REAUTH_TOKEN_TTL_MS))
                 .claim(CLAIM_ORG_ID, orgId != null ? orgId.toString() : null)

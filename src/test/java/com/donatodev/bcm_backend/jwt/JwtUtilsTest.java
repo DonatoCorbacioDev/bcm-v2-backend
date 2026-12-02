@@ -10,6 +10,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
@@ -526,5 +527,67 @@ class JwtUtilsTest {
 
         String token = jwtUtils.generateMfaPendingToken(testUser);
         assertFalse(jwtUtils.isMfaPendingToken(token + "tampered"));
+    }
+
+    @Test
+    @DisplayName("a plain Spring principal (not BCM's own) still gets a token, without the account id")
+    void plainPrincipalGetsATokenWithoutUserId() {
+        User plain = new User("john", "password", List.of(() -> "ROLE_ADMIN"));
+
+        String token = jwtUtils.generateJwtToken(new UsernamePasswordAuthenticationToken(plain, null));
+
+        assertEquals("john", jwtUtils.getUsernameFromToken(token));
+        assertNull(Jwts.parser().verifyWith(Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret))).build()
+                .parseSignedClaims(token).getPayload().get("uid"));
+    }
+
+    @Test
+    @DisplayName("a user without organization or id: the tokens carry no organization, and a confirmation is no one's")
+    void userWithoutOrganization() {
+        Users bare = Users.builder().username("john").build();
+
+        assertNull(jwtUtils.getOrganizationIdFromToken(jwtUtils.generateToken(bare)));
+
+        String setup = jwtUtils.generateMfaSetupToken(bare);
+        assertTrue(jwtUtils.isMfaSetupToken(setup));
+        assertNull(jwtUtils.getOrganizationIdFromToken(setup));
+
+        String reauth = jwtUtils.generateReauthToken(bare);
+        assertFalse(jwtUtils.isReauthTokenFor(reauth, "john", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(reauth, "john", null));
+    }
+
+    @Test
+    @DisplayName("a confirmation is only for its user, in its organization; a broken one is refused, never thrown")
+    void reauthTokenChecks() {
+        Users anna = Users.builder().id(uid(2)).username("anna")
+                .organization(Organization.builder().id(uid(9)).build()).build();
+        String reauth = jwtUtils.generateReauthToken(anna);
+
+        assertTrue(jwtUtils.isReauthTokenFor(reauth, "anna", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(reauth, "john", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(reauth, "anna", uid(8)));
+        assertFalse(jwtUtils.isReauthTokenFor(reauth + "tampered", "anna", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor("not.a.valid.jwt", "anna", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(" ", "anna", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(null, "anna", uid(9)));
+        assertFalse(jwtUtils.isReauthTokenFor(reauth, null, uid(9)));
+        // Not a session token either way round.
+        assertFalse(jwtUtils.isReauthTokenFor(jwtUtils.generateToken(anna), "anna", uid(9)));
+    }
+
+    @Test
+    @DisplayName("a malformed token is never a setup token")
+    void malformedIsNoSetupToken() {
+        assertFalse(jwtUtils.isMfaSetupToken("not.a.valid.jwt"));
+        assertFalse(jwtUtils.isMfaSetupToken(jwtUtils.generateMfaPendingToken(testUser)));
+    }
+
+    @Test
+    @DisplayName("the HMAC follows the key's length: 256 bits HS256, 384 HS384, 512 or more HS512")
+    void algorithmFollowsTheKeyLength() {
+        assertEquals(Jwts.SIG.HS256, JwtUtils.algorithmFor(Keys.hmacShaKeyFor(new byte[32])));
+        assertEquals(Jwts.SIG.HS384, JwtUtils.algorithmFor(Keys.hmacShaKeyFor(new byte[48])));
+        assertEquals(Jwts.SIG.HS512, JwtUtils.algorithmFor(Keys.hmacShaKeyFor(new byte[64])));
     }
 }
