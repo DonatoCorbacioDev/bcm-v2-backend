@@ -17,6 +17,8 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.concurrent.Executor;
@@ -202,14 +204,14 @@ class NewDeviceMonitorTest {
         assertThatCode(monitor::shutdown).doesNotThrowAnyException();
     }
 
-    @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("a mail thread that does not stop within ten seconds is stopped by force")
+    @Test
+    @DisplayName("a mail thread that does not stop within ten seconds is stopped by force")
     void slowThreadIsStoppedByForce() throws InterruptedException {
-        java.util.concurrent.ExecutorService slow = org.mockito.Mockito.mock(java.util.concurrent.ExecutorService.class);
-        org.mockito.Mockito.when(slow.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).thenReturn(false);
+        ExecutorService slow = mock(ExecutorService.class);
+        when(slow.awaitTermination(10, TimeUnit.SECONDS)).thenReturn(false);
 
         new NewDeviceMonitor(users, audit, email, demo, slow).shutdown();
 
-        org.mockito.Mockito.verify(slow).shutdownNow();
+        verify(slow).shutdownNow();
     }
 }

@@ -1,5 +1,6 @@
 package com.donatodev.bcm_backend.auth;
 
+import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -8,6 +9,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutorService;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -94,14 +97,14 @@ class LoginAttemptMonitorTest {
                 .contains("&lt;b onmouseover=&quot;x&quot;&gt;bob&lt;/b&gt;");
     }
 
-    @org.junit.jupiter.api.Test
-    @org.junit.jupiter.api.DisplayName("a mail thread that does not stop within ten seconds is stopped by force")
+    @Test
+    @DisplayName("a mail thread that does not stop within ten seconds is stopped by force")
     void slowThreadIsStoppedByForce() throws InterruptedException {
-        java.util.concurrent.ExecutorService slow = org.mockito.Mockito.mock(java.util.concurrent.ExecutorService.class);
-        org.mockito.Mockito.when(slow.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).thenReturn(false);
+        ExecutorService slow = mock(ExecutorService.class);
+        when(slow.awaitTermination(10, TimeUnit.SECONDS)).thenReturn(false);
 
         new LoginAttemptMonitor(events, email, slow).shutdown();
 
-        org.mockito.Mockito.verify(slow).shutdownNow();
+        verify(slow).shutdownNow();
     }
 }

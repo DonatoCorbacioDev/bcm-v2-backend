@@ -504,7 +504,7 @@ class WeeklyDigestServiceTest {
         @Test
         @DisplayName("says '1 giorno' on the day before, and points to BCM beyond five deadlines")
         void oneDayLeftAndOverflow() {
-            LocalDate today = LocalDate.of(2026, 12, 2);
+            LocalDate today = LocalDate.of(2026, java.time.Month.DECEMBER, 2);
             List<Contracts> notice = java.util.stream.IntStream.range(0, 7)
                     .mapToObj(i -> tacit("T-" + i, today.plusDays(11 + i), 10)).toList();
 

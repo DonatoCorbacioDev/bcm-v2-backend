@@ -481,4 +481,13 @@ class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, unavailable.getStatusCode());
         assertEquals("Errore interno del server", unavailable.getBody().message());
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("a change from an out-of-date copy is a 409 with the sentence the user reads")
+    void staleData() {
+        ResponseEntity<ApiErrorResponse> response = new GlobalExceptionHandler().handleStaleData(new StaleDataException());
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(StaleDataException.MESSAGE, response.getBody().message());
+    }
 }

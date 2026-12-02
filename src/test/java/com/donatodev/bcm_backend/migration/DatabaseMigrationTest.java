@@ -85,4 +85,15 @@ class DatabaseMigrationTest {
                 .contains("Schema migrations: 2 applied, schema at version 74")
                 .contains("Schema migrations: 0 applied, schema at version unchanged");
     }
+
+    @Test
+    @DisplayName("a database it cannot reach fails the step (exit code 1), so the backend never starts on an old schema")
+    void unreachableDatabaseFailsTheStep() {
+        Map<String, String> env = Map.of(
+                "DB_URL", "jdbc:mysql://127.0.0.1:1/bcm?connectTimeout=500",
+                "DB_USERNAME", "test-migrate-user",
+                "DB_PASSWORD", "test-migrate-password");
+
+        assertThatThrownBy(() -> DatabaseMigration.migrate(env)).isInstanceOf(RuntimeException.class);
+    }
 }

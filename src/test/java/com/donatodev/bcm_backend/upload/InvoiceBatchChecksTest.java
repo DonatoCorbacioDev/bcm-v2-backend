@@ -180,7 +180,7 @@ class InvoiceBatchChecksTest {
         assertThat(one).isEqualTo(same).hasSameHashCodeAs(same)
                 .isNotEqualTo(new UploadChecks.BatchFile("b.xml", XML))
                 .isNotEqualTo(new UploadChecks.BatchFile("a.xml", new byte[] {1}))
-                .isNotEqualTo("a.xml");
-        assertThat(one).hasToString("BatchFile[a.xml, " + XML.length + " bytes]");
+                .isNotEqualTo("a.xml")
+                .hasToString("BatchFile[a.xml, " + XML.length + " bytes]");
     }
 }
