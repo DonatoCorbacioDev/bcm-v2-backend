@@ -171,7 +171,8 @@ public class UploadChecks {
         // Equal by content, like a String: the record's own methods would compare the array by reference.
         @Override
         public boolean equals(Object other) {
-            return other instanceof BatchFile file && name.equals(file.name) && java.util.Arrays.equals(bytes, file.bytes);
+            return other instanceof BatchFile(String otherName, byte[] otherBytes)
+                    && name.equals(otherName) && java.util.Arrays.equals(bytes, otherBytes);
         }
 
         @Override

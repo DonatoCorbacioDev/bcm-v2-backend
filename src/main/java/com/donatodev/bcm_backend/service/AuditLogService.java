@@ -30,11 +30,11 @@ public class AuditLogService {
 
     @Transactional
     public void save(String action, String entityType, UUID entityId, String username, UUID orgId, String details) {
-        record(action, entityType, entityId, username, orgId, details);
+        write(action, entityType, entityId, username, orgId, details);
     }
 
     // Shared by the public methods, so one never calls the other through "this" (bypassing the proxy).
-    private void record(String action, String entityType, UUID entityId, String username, UUID orgId, String details) {
+    private void write(String action, String entityType, UUID entityId, String username, UUID orgId, String details) {
         AuditLog log = AuditLog.builder()
                 .action(action)
                 .entityType(entityType)
@@ -56,7 +56,7 @@ public class AuditLogService {
     @Transactional
     public void saveAboutUser(String action, Users user, String details) {
         UUID orgId = user.getOrganization() == null ? null : user.getOrganization().getId();
-        record(action, "User", user.getId(), user.getUsername(), orgId, details);
+        write(action, "User", user.getId(), user.getUsername(), orgId, details);
     }
 
     public Page<AuditLogDTO> findAll(Pageable pageable) {

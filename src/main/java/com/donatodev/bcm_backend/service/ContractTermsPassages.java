@@ -99,6 +99,8 @@ public final class ContractTermsPassages {
     private static final Pattern BOX = Pattern.compile("[□☐❑]");
     // A run is tried only from its first character ((?<!…) before it) and taken whole ({n,}+):
     // a long row of dots costs one pass, never one pass per dot, whatever a PDF holds.
+    // S8786 does not model the lookbehinds; ContractTermsGuardsTest times 100,000 dots under 1 s.
+    @SuppressWarnings("java:S8786")
     private static final Pattern BLANK = Pattern.compile(
             "(?:(?<!…)…{2,}+|…\\.|(?<!\\.)\\.{4,}+|(?<!_)_{4,}+)\\s?+(?:giorni|gg|mesi|anni)\\b",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);

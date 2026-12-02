@@ -431,7 +431,7 @@ class ElectronicInvoiceServiceTest {
             when(fatturaPaXmlParserService.parse(any())).thenReturn(sampleParsedData());
             when(localStorageService.storeInvoice(any(), eq(CONTRACT_ID), any())).thenReturn("invoices/x.xml");
             when(invoiceRepository.save(any(ElectronicInvoice.class))).thenReturn(fakeInvoice(contract, sampleLineItems()));
-            MockMultipartFile file = new MockMultipartFile("file", "../../IT0123‮_001.xml", "text/html", VALID_XML) {
+            MockMultipartFile file = new MockMultipartFile("file", "../../IT0123\u202E_001.xml", "text/html", VALID_XML) {
                 @Override
                 public long getSize() {
                     return 1;
