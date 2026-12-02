@@ -527,6 +527,117 @@ class TwoFactorAuthServiceTest {
         }
     }
 
+    @Nested
+    @DisplayName("verifyCurrentCode (a signed-in user confirming again)")
+    class VerifyCurrentCode {
+
+        private Users withTwoFactor(String secret) {
+            return Users.builder().id(uid(1)).username(USERNAME).totpEnabled(true)
+                    .totpSecretEncrypted("ENC(" + secret + ")").build();
+        }
+
+        @Test
+        @DisplayName("a current TOTP code is accepted once, and its step remembered")
+        void currentCodeOnce() throws Exception {
+            String secret = TotpUtil.generateSecret();
+            Users user = withTwoFactor(secret);
+            String code = currentCode(secret);
+
+            assertTrue(twoFactorAuthService.verifyCurrentCode(user, code));
+            assertNotNull(user.getTotpLastUsedStep());
+            verify(usersRepository).save(user);
+
+            assertFalse(twoFactorAuthService.verifyCurrentCode(user, code));
+        }
+
+        @Test
+        @DisplayName("an unused recovery code is accepted and spent")
+        void recoveryCodeIsSpent() {
+            Users user = withTwoFactor(TotpUtil.generateSecret());
+            TotpRecoveryCode recovery = TotpRecoveryCode.builder().id(uid(9)).user(user).codeHash("hash").build();
+            when(recoveryCodeRepository.findByUserIdAndUsedAtIsNull(uid(1))).thenReturn(List.of(recovery));
+            when(passwordEncoder.matches("ABCD-1234", "hash")).thenReturn(true);
+
+            assertTrue(twoFactorAuthService.verifyCurrentCode(user, "ABCD-1234"));
+            assertNotNull(recovery.getUsedAt());
+            verify(recoveryCodeRepository).save(recovery);
+        }
+
+        @Test
+        @DisplayName("a wrong code is refused and nothing is saved")
+        void wrongCode() {
+            Users user = withTwoFactor(TotpUtil.generateSecret());
+            when(recoveryCodeRepository.findByUserIdAndUsedAtIsNull(uid(1))).thenReturn(List.of());
+
+            assertFalse(twoFactorAuthService.verifyCurrentCode(user, "000000"));
+            verify(usersRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("no code, or 2FA not active (or without a secret): false, without decrypting anything")
+        void nothingToCheck() {
+            Users user = withTwoFactor(TotpUtil.generateSecret());
+            Users off = Users.builder().id(uid(2)).username(USERNAME).build();
+            Users noSecret = Users.builder().id(uid(3)).username(USERNAME).totpEnabled(true).build();
+
+            assertFalse(twoFactorAuthService.verifyCurrentCode(user, null));
+            assertFalse(twoFactorAuthService.verifyCurrentCode(user, "  "));
+            assertFalse(twoFactorAuthService.verifyCurrentCode(off, "123456"));
+            assertFalse(twoFactorAuthService.verifyCurrentCode(noSecret, "123456"));
+            verify(totpEncryptionService, never()).decrypt(anyString());
+        }
+    }
+
+    @Nested
+    @DisplayName("tokens and states that identify nobody")
+    class Refusals {
+
+        @Test
+        @DisplayName("confirming while 2FA is already on is refused")
+        void confirmWhenAlreadyOn() {
+            authenticateAs(USERNAME);
+            Users user = Users.builder().username(USERNAME).totpEnabled(true).totpSecretEncrypted("ENC(OLD)").build();
+            when(usersRepository.findByUsernameAndOrganizationId(USERNAME, TENANT)).thenReturn(Optional.of(user));
+
+            IllegalArgumentException refused =
+                    assertThrows(IllegalArgumentException.class, () -> twoFactorAuthService.confirm("123456"));
+            assertEquals("La 2FA è già attiva", refused.getMessage());
+        }
+
+        @Test
+        @DisplayName("a setup token without an organization is refused before any lookup")
+        void setupTokenWithoutOrganization() {
+            when(jwtUtils.isMfaSetupToken("setup-token")).thenReturn(true);
+            when(jwtUtils.getOrganizationIdFromToken("setup-token")).thenReturn(null);
+
+            assertThrows(BadCredentialsException.class, () -> twoFactorAuthService.enrollSetup("setup-token"));
+            verify(usersRepository, never()).findByUsernameAndOrganizationId(anyString(), any());
+        }
+
+        @Test
+        @DisplayName("a setup token of an account deleted meanwhile is refused")
+        void setupTokenOfAGoneAccount() {
+            when(jwtUtils.isMfaSetupToken("setup-token")).thenReturn(true);
+            when(jwtUtils.getOrganizationIdFromToken("setup-token")).thenReturn(ORG_ID);
+            when(jwtUtils.getUsernameFromToken("setup-token")).thenReturn(USERNAME);
+            when(usersRepository.findByUsernameAndOrganizationId(USERNAME, ORG_ID)).thenReturn(Optional.empty());
+
+            assertThrows(BadCredentialsException.class, () -> twoFactorAuthService.enrollSetup("setup-token"));
+        }
+
+        @Test
+        @DisplayName("an MFA token without an organization is refused before any lookup")
+        void mfaTokenWithoutOrganization() {
+            when(jwtUtils.isMfaPendingToken("pending-token")).thenReturn(true);
+            when(jwtUtils.getUsernameFromToken("pending-token")).thenReturn(USERNAME);
+            when(jwtUtils.getOrganizationIdFromToken("pending-token")).thenReturn(null);
+
+            assertThrows(BadCredentialsException.class,
+                    () -> twoFactorAuthService.verifyLogin("pending-token", "123456"));
+            verify(usersRepository, never()).findByUsernameAndOrganizationId(anyString(), any());
+        }
+    }
+
     @Test
     @DisplayName("resolveCurrentUser throws when there is no authenticated user")
     void shouldThrowWhenNotAuthenticated() {

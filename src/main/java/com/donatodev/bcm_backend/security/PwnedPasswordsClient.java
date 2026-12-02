@@ -16,6 +16,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -48,16 +49,26 @@ public class PwnedPasswordsClient {
     private final boolean enabled;
     private final RestClient client;
 
+    @Autowired
     public PwnedPasswordsClient(@Value("${security.password.breach-check.enabled:true}") boolean enabled) {
-        this.enabled = enabled;
+        this(enabled, RestClient.builder().requestFactory(requestFactory()));
+    }
+
+    /** Two seconds to connect and to answer, and no redirect followed. */
+    private static JdkClientHttpRequestFactory requestFactory() {
         HttpClient http = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(TIMEOUT);
-        this.client = RestClient.builder()
-                .requestFactory(factory)
+        return factory;
+    }
+
+    /** With the HTTP client to use: the real one above, or the tests' mock server. */
+    PwnedPasswordsClient(boolean enabled, RestClient.Builder builder) {
+        this.enabled = enabled;
+        this.client = builder
                 .defaultHeader("Add-Padding", "true")
                 .defaultHeader("User-Agent", "bcm-backend-password-check")
                 .build();

@@ -6,17 +6,21 @@
 package com.donatodev.bcm_backend.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -122,5 +126,79 @@ class NewDeviceMonitorTest {
                 ZonedDateTime.of(2026, 11, 24, 14, 32, 0, 0, ZoneId.of("Europe/Rome")));
         assertThat(body).contains("&lt;b&gt;x&lt;/b&gt; su y").doesNotContain("<b>x</b>")
                 .contains("24/11/2026 alle 14:32");
+    }
+
+    @Test
+    @DisplayName("outside a request (no device, no address): told as unknown, still told")
+    void noRequestIsUnknown() {
+        Users anna = user("Chrome su Windows");
+
+        monitor.signedIn(anna);
+
+        assertThat(anna.getLastLoginDevice()).startsWith("Browser sconosciuto");
+        verify(audit).saveAboutUser(eq("NEW_DEVICE_SIGN_IN"), eq(anna), contains("ip=sconosciuto"));
+        verify(email).sendEmail(eq("anna@studio.example"), eq(NewDeviceMonitor.SUBJECT), contains("sconosciuto"));
+    }
+
+    @Test
+    @DisplayName("an account without an email address: recorded in the audit log, no email")
+    void noEmailIsRecordedOnly() {
+        Users noProfile = Users.builder().username("anna").lastLoginDevice("Chrome su Windows").build();
+        Users blankEmail = user("Chrome su Windows");
+        blankEmail.getManager().setEmail(" ");
+        requestFrom(IPHONE_SAFARI, "203.0.113.5");
+
+        monitor.signedIn(noProfile);
+        monitor.signedIn(blankEmail);
+
+        verify(audit).saveAboutUser(eq("NEW_DEVICE_SIGN_IN"), eq(noProfile), anyString());
+        verify(audit).saveAboutUser(eq("NEW_DEVICE_SIGN_IN"), eq(blankEmail), anyString());
+        verify(email, never()).sendEmail(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("a full mail queue drops the email, never the sign-in")
+    void fullQueueDropsTheEmail() {
+        Executor full = task -> {
+            throw new RejectedExecutionException("queue full");
+        };
+        NewDeviceMonitor busy = new NewDeviceMonitor(users, audit, email, demo, full);
+        Users anna = user("Chrome su Windows");
+        requestFrom(IPHONE_SAFARI, "203.0.113.5");
+
+        assertThatCode(() -> busy.signedIn(anna)).doesNotThrowAnyException();
+        verify(audit).saveAboutUser(eq("NEW_DEVICE_SIGN_IN"), eq(anna), anyString());
+        verify(email, never()).sendEmail(anyString(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("a mail server error is logged, never thrown at the sign-in")
+    void mailErrorIsSwallowed() {
+        doThrow(new IllegalStateException("smtp down for anna@studio.example"))
+                .when(email).sendEmail(anyString(), anyString(), anyString());
+        Users anna = user("Chrome su Windows");
+        requestFrom(IPHONE_SAFARI, "203.0.113.5");
+
+        assertThatCode(() -> monitor.signedIn(anna)).doesNotThrowAnyException();
+        verify(email).sendEmail(eq("anna@studio.example"), eq(NewDeviceMonitor.SUBJECT), anyString());
+    }
+
+    @Test
+    @DisplayName("its own mail thread sends in the background and stops with the application")
+    void ownThreadSendsAndStops() throws InterruptedException {
+        NewDeviceMonitor real = new NewDeviceMonitor(users, audit, email, demo);
+        Users anna = user("Chrome su Windows");
+        requestFrom(IPHONE_SAFARI, "203.0.113.5");
+
+        real.signedIn(anna);
+        real.shutdown();
+
+        verify(email, timeout(5_000)).sendEmail(eq("anna@studio.example"), eq(NewDeviceMonitor.SUBJECT), anyString());
+    }
+
+    @Test
+    @DisplayName("an executor it was given is not its to stop")
+    void givenExecutorIsLeftAlone() {
+        assertThatCode(monitor::shutdown).doesNotThrowAnyException();
     }
 }
