@@ -48,9 +48,12 @@ class PwnedPasswordsClientTest {
         assertThat(new PwnedPasswordsClient(false).isBreached("password")).isEmpty();
     }
 
-    // SHA-1 of "password": 5BAA6 is all that is sent, the rest is looked for in the answer.
-    private static final String PASSWORD_RANGE = PwnedPasswordsClient.RANGE_URL + "5BAA6";
-    private static final String PASSWORD_SUFFIX = "1E4C9B93F3F0682250B6CF8331B7EE68FD8";
+    // The SHA-1 of "password" (checked above): its first 5 characters are all that is sent,
+    // the rest is looked for in the answer. Derived, not written out: a long hex literal
+    // in a constant reads as a key to the secret scanner.
+    private static final String HASH = PwnedPasswordsClient.sha1Hex("password");
+    private static final String HASH_RANGE = PwnedPasswordsClient.RANGE_URL + HASH.substring(0, 5);
+    private static final String HASH_TAIL = HASH.substring(5);
 
     private final RestClient.Builder builder = RestClient.builder();
     private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
@@ -59,11 +62,11 @@ class PwnedPasswordsClientTest {
     @Test
     @DisplayName("on, it sends only the hash's first 5 characters, asks for padding, and finds a leaked password")
     void leakedPasswordIsFound() {
-        server.expect(requestTo(PASSWORD_RANGE))
+        server.expect(requestTo(HASH_RANGE))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("Add-Padding", "true"))
                 .andExpect(header("User-Agent", "bcm-backend-password-check"))
-                .andRespond(withSuccess("0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n" + PASSWORD_SUFFIX + ":52256179\r\n",
+                .andRespond(withSuccess("0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n" + HASH_TAIL + ":52256179\r\n",
                         MediaType.TEXT_PLAIN));
 
         assertThat(client.isBreached("password")).contains(true);
@@ -73,7 +76,7 @@ class PwnedPasswordsClientTest {
     @Test
     @DisplayName("a password not in the answer is not leaked")
     void unlistedPasswordIsClean() {
-        server.expect(requestTo(PASSWORD_RANGE))
+        server.expect(requestTo(HASH_RANGE))
                 .andRespond(withSuccess("0018A45C4D1DEF81644B54AB7F969B88D65:1", MediaType.TEXT_PLAIN));
 
         assertThat(client.isBreached("password")).contains(false);
@@ -82,8 +85,8 @@ class PwnedPasswordsClientTest {
     @Test
     @DisplayName("an empty answer, an error, or no password: it does not know, and the local rules decide")
     void unknownWhenItCannotTell() {
-        server.expect(requestTo(PASSWORD_RANGE)).andRespond(withSuccess());
-        server.expect(requestTo(PASSWORD_RANGE)).andRespond(withServerError());
+        server.expect(requestTo(HASH_RANGE)).andRespond(withSuccess());
+        server.expect(requestTo(HASH_RANGE)).andRespond(withServerError());
 
         assertThat(client.isBreached("password")).isEmpty();
         assertThat(client.isBreached("password")).isEmpty();
@@ -94,7 +97,7 @@ class PwnedPasswordsClientTest {
     @Test
     @DisplayName("a listed suffix with an empty count is not counted as leaked")
     void emptyCountIsClean() {
-        assertThat(PwnedPasswordsClient.listsSuffix(PASSWORD_SUFFIX + ":", PASSWORD_SUFFIX)).isFalse();
-        assertThat(PwnedPasswordsClient.listsSuffix(":3\n" + PASSWORD_SUFFIX + ":2", PASSWORD_SUFFIX)).isTrue();
+        assertThat(PwnedPasswordsClient.listsSuffix(HASH_TAIL + ":", HASH_TAIL)).isFalse();
+        assertThat(PwnedPasswordsClient.listsSuffix(":3\n" + HASH_TAIL + ":2", HASH_TAIL)).isTrue();
     }
 }

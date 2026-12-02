@@ -1,6 +1,6 @@
 # Secret scanning (gitleaks, in CI and on the whole history): the default
 # rules, with an exception for exactly two test files whose keys are fakes
-# made for the tests, never used anywhere else, and for one past commit whose
+# made for the tests, never used anywhere else, and for the past commits whose
 # test held a fake the next commit replaced. Any other file is scanned in
 # full; a new exception names its file or commit and says why it holds no
 # real secret.
@@ -20,4 +20,8 @@ commits = [
   # DummyEmailServiceTest as first committed: a made-up UUID standing for a
   # reset token; the next commit replaced it with a plain fake.
   "f325ebc79d0d8258fde39160e64b8e5c3434349a",
+  # PwnedPasswordsClientTest as first committed: the public SHA-1 of the word
+  # "password" (the Pwned Passwords API's own example) in a constant named
+  # PASSWORD_SUFFIX; the next commit derives it in the test instead.
+  "f1d99a5618f9ec44196636be0148a8844018b5f4",
 ]
