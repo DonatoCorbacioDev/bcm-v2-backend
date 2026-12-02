@@ -230,7 +230,7 @@
             <groupId>org.bouncycastle</groupId>
             <artifactId>bcpkix-jdk18on</artifactId>
             <!-- 1.85: fixes CVE-2026-13506 (DoS on a crafted ASN.1 file, the uploads we read) and CVE-2026-8763. -->
-            <version>1.85</version>
+            <version>1.87</version>
         </dependency>
 
         <!-- Line-level diff for document version comparison (redlining) -->
