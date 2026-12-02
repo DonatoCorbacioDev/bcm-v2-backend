@@ -280,7 +280,7 @@ class UserServiceTest {
 
         /**
          * Test: Creating a user for a manager in the same organization as the
-         * caller must succeed - the tenant check in registerUser() must only
+         * caller must succeed - the tenant check in createUser() must only
          * reject a mismatch, not every authenticated request.
          */
         @Test
@@ -979,6 +979,31 @@ class UserServiceTest {
             assertFalse(body.getValue().contains("cambia subito la password"));
             assertTrue(invite.inviteLink().contains("/complete-invite?token="));
             verify(inviteTokenRepository).save(any());
+        }
+
+        @Test
+        @DisplayName("The admins' notice skips an admin without email, and one failing never stops the others or the invite")
+        void adminNoticeSurvivesMissingAndFailingEmails() {
+            Managers manager = Managers.builder().id(uid(1)).email("manager@company.com").build();
+            when(usersRepository.existsByUsername("giorgio@example.com")).thenReturn(false);
+            when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
+            Users noProfile = new Users();
+            Users blank = new Users();
+            blank.setManager(Managers.builder().email(" ").build());
+            Users failing = new Users();
+            failing.setManager(Managers.builder().email("down@acme.example").build());
+            Users reached = new Users();
+            reached.setManager(Managers.builder().email("boss@acme.example").build());
+            when(usersRepository.findByOrganizationIdAndRoleRole(TENANT, "ADMIN"))
+                    .thenReturn(List.of(noProfile, blank, failing, reached));
+            doThrow(new IllegalStateException("smtp down")).when(emailService)
+                    .sendEmail(org.mockito.ArgumentMatchers.eq("down@acme.example"), any(), any());
+
+            UserService.InviteResult invite = userService.inviteUser("giorgio@example.com", "MANAGER", uid(1));
+
+            assertTrue(invite.inviteLink().contains("/complete-invite?token="));
+            verify(emailService).sendEmail(org.mockito.ArgumentMatchers.eq("boss@acme.example"), any(), any());
+            verify(emailService, times(2)).sendEmail(any(), any(), any());
         }
 
         /**

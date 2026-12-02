@@ -5,6 +5,10 @@
 
 package com.donatodev.bcm_backend.service;
 
+import static org.mockito.Mockito.mockStatic;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -156,6 +160,22 @@ class ContractTermsAnalysisServiceTest {
         }
 
         @Test
+        @DisplayName("while queued or being read: its status, the clauses, and still no terms")
+        void queuedAndRunning() {
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString()))
+                    .thenReturn(Optional.of(analysis(Status.PENDING)), Optional.of(analysis(Status.RUNNING)));
+
+            ContractTermsDTO queued = service(true).view(ORG, DOC, TEXT, rules());
+            ContractTermsDTO running = service(true).view(ORG, DOC, TEXT, rules());
+
+            assertThat(queued.aiStatus()).isEqualTo(AiStatus.PENDING);
+            assertThat(running.aiStatus()).isEqualTo(AiStatus.RUNNING);
+            assertThat(queued.terms()).isEmpty();
+            assertThat(running.terms()).isEmpty();
+            assertThat(running.clauses()).isNotEmpty();
+        }
+
+        @Test
         @DisplayName("a request queues the text once; a failed reading is queued again")
         void requestQueuesOnce() {
             when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.empty());
@@ -262,6 +282,17 @@ class ContractTermsAnalysisServiceTest {
 
             assertThat(running.getStatus()).isEqualTo(Status.FAILED);
             assertThat(running.getErrorCode()).isEqualTo("stuck");
+        }
+    }
+
+    @Test
+    @DisplayName("a JVM without SHA-256 fails loudly instead of keying every text the same")
+    void sha256Unavailable() {
+        try (MockedStatic<MessageDigest> digests = mockStatic(MessageDigest.class)) {
+            digests.when(() -> MessageDigest.getInstance("SHA-256")).thenThrow(new NoSuchAlgorithmException("none"));
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> ContractTermsAnalysisService.sha256(TEXT))
+                    .isInstanceOf(IllegalStateException.class);
         }
     }
 }

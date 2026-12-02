@@ -306,10 +306,8 @@ public class UploadChecks {
     }
 
     /** "cartella/IT0123_00001.xml" is "IT0123_00001.xml": folders in a ZIP mean nothing here. */
+    // Never null: a loose file's name ends in .xml or .p7m to get here, a ZIP entry always has one.
     private static String baseName(String path) {
-        if (path == null) {
-            return "";
-        }
         int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
         return path.substring(slash + 1);
     }

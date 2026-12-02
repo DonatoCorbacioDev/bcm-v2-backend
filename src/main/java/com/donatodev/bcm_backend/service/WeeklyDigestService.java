@@ -157,10 +157,6 @@ public class WeeklyDigestService {
         return buildHtmlBody(orgName, today, expiring, List.of(), false);
     }
 
-    String buildHtmlBody(String orgName, LocalDate today, List<Contracts> expiring, boolean onlyTheirs) {
-        return buildHtmlBody(orgName, today, expiring, List.of(), onlyTheirs);
-    }
-
     /**
      * {@code notice}: tacit renewals whose last day to give notice is near;
      * {@code onlyTheirs}: the digest of a responsabile, about the contracts assigned to them.

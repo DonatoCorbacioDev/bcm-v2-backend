@@ -141,6 +141,20 @@ class LocalStorageServiceTest {
         }
 
         @Test
+        @DisplayName("deleteQuietly: removes the file, and only logs when it cannot (nothing left to undo then)")
+        void shouldDeleteQuietly() throws Exception {
+            String path = localStorageService.storeDocument(uid(1), uid(1), CONTENT);
+            localStorageService.deleteQuietly(path);
+            assertTrue(Files.notExists(tempDir.resolve(path)));
+
+            String stuck = "contracts/2/2/doc.pdf";
+            Files.createDirectories(tempDir.resolve(stuck));
+            Files.createFile(tempDir.resolve(stuck).resolve("child.txt"));
+            assertDoesNotThrow(() -> localStorageService.deleteQuietly(stuck));
+            assertTrue(Files.exists(tempDir.resolve(stuck)));
+        }
+
+        @Test
         @Order(10)
         @DisplayName("storeInvoice: creates file and returns relative path ending in .xml")
         void shouldStoreInvoiceAndReturnPath() {

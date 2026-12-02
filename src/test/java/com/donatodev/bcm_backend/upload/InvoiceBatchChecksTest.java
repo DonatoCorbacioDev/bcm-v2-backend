@@ -142,4 +142,45 @@ class InvoiceBatchChecksTest {
         assertThatThrownBy(() -> checks.invoiceBatch(List.of(file("vuoto.zip", noInvoice))))
                 .hasMessageContaining("Nessuna fattura trovata");
     }
+
+    @Test
+    @DisplayName("a ZIP of more than 300 entries is refused before reading them, even with no invoice inside")
+    void refusesTooManyEntries() throws Exception {
+        Object[] entries = new Object[2 * (UploadChecks.MAX_BATCH_ZIP_ENTRIES + 1)];
+        for (int i = 0; i < entries.length; i += 2) {
+            entries[i] = "nota-" + i + ".txt";
+            entries[i + 1] = "x".getBytes();
+        }
+        byte[] archive = zip(entries);
+
+        assertThatThrownBy(() -> checks.invoiceBatch(List.of(file("tante-note.zip", archive))))
+                .hasMessageContaining("100");
+    }
+
+    @Test
+    @DisplayName("a ZIP whose compressed data is damaged is refused as unreadable")
+    void refusesDamagedData() throws Exception {
+        byte[] archive = zip("IT01234567890_00001.xml", "<p:FatturaElettronica>".repeat(200).getBytes());
+        // Past the local header (30 bytes and the name): the deflated data, overwritten.
+        int data = 30 + "IT01234567890_00001.xml".length();
+        for (int i = data; i < data + 20; i++) {
+            archive[i] = (byte) 0xFF;
+        }
+
+        assertThatThrownBy(() -> checks.invoiceBatch(List.of(file("rovinato.zip", archive))))
+                .hasMessage("Lo ZIP non è leggibile");
+    }
+
+    @Test
+    @DisplayName("two batch files are equal by name and content, and print without the content")
+    void batchFileValue() {
+        UploadChecks.BatchFile one = new UploadChecks.BatchFile("a.xml", XML);
+        UploadChecks.BatchFile same = new UploadChecks.BatchFile("a.xml", XML.clone());
+
+        assertThat(one).isEqualTo(same).hasSameHashCodeAs(same)
+                .isNotEqualTo(new UploadChecks.BatchFile("b.xml", XML))
+                .isNotEqualTo(new UploadChecks.BatchFile("a.xml", new byte[] {1}))
+                .isNotEqualTo("a.xml");
+        assertThat(one).hasToString("BatchFile[a.xml, " + XML.length + " bytes]");
+    }
 }

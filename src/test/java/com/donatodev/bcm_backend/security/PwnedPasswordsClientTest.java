@@ -5,6 +5,10 @@
 
 package com.donatodev.bcm_backend.security;
 
+import static org.mockito.Mockito.mockStatic;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
@@ -99,5 +103,16 @@ class PwnedPasswordsClientTest {
     void emptyCountIsClean() {
         assertThat(PwnedPasswordsClient.listsSuffix(HASH_TAIL + ":", HASH_TAIL)).isFalse();
         assertThat(PwnedPasswordsClient.listsSuffix(":3\n" + HASH_TAIL + ":2", HASH_TAIL)).isTrue();
+    }
+
+    @Test
+    @DisplayName("a JVM without SHA-1 fails loudly instead of sending anything")
+    void sha1Unavailable() {
+        try (MockedStatic<MessageDigest> digests = mockStatic(MessageDigest.class)) {
+            digests.when(() -> MessageDigest.getInstance("SHA-1")).thenThrow(new NoSuchAlgorithmException("none"));
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> PwnedPasswordsClient.sha1Hex("password"))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("SHA-1 is not available");
+        }
     }
 }

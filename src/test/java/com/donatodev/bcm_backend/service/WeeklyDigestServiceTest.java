@@ -500,5 +500,38 @@ class WeeklyDigestServiceTest {
                     eq("[BCM] Riepilogo settimanale — 1 disdetta da decidere"), body.capture());
             assertThat(body.getValue()).contains("GIO-T").doesNotContain("ANNA-T");
         }
+
+        @Test
+        @DisplayName("says '1 giorno' on the day before, and points to BCM beyond five deadlines")
+        void oneDayLeftAndOverflow() {
+            LocalDate today = LocalDate.of(2026, 12, 2);
+            List<Contracts> notice = java.util.stream.IntStream.range(0, 7)
+                    .mapToObj(i -> tacit("T-" + i, today.plusDays(11 + i), 10)).toList();
+
+            String html = weeklyDigestService.buildHtmlBody("Acme", today, List.of(), notice, false);
+
+            assertThat(html).contains("1 giorno").contains("+ 2 altre disdette da decidere");
+        }
+
+        @Test
+        @DisplayName("skips a responsabile without an email address, or without a profile id")
+        void skipsManagersItCannotReach() {
+            Organization o = org(uid(11));
+            LocalDate today = LocalDate.now();
+            when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, uid(11)))
+                    .thenReturn(List.of(tacit("T-1", today.plusDays(19), 10)));
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(11))).thenReturn(List.of());
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(11), "ADMIN")).thenReturn(List.of());
+            Users noEmail = new Users();
+            noEmail.setManager(new Managers());
+            Users noId = new Users();
+            Managers unsaved = new Managers();
+            unsaved.setEmail("nuovo@acme.example");
+            noId.setManager(unsaved);
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(11), "MANAGER")).thenReturn(List.of(noEmail, noId));
+
+            assertThat(weeklyDigestService.sendDigestForOrg(o)).isZero();
+            verify(emailService, never()).sendEmail(any(), any(), any());
+        }
     }
 }

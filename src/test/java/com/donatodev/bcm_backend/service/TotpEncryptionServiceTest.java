@@ -1,5 +1,9 @@
 package com.donatodev.bcm_backend.service;
 
+import static org.mockito.Mockito.mockStatic;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import org.mockito.MockedStatic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -206,6 +210,16 @@ class TotpEncryptionServiceTest {
                     .thenThrow(new NoSuchAlgorithmException("no such algorithm"));
 
             assertThrows(IllegalStateException.class, () -> service.encrypt(PLAIN));
+        }
+    }
+
+    @Test
+    @DisplayName("a JVM without SHA-256 stops the start, loudly, instead of running without a key")
+    void shouldFailWithoutSha256() {
+        try (MockedStatic<MessageDigest> digests = mockStatic(MessageDigest.class)) {
+            digests.when(() -> MessageDigest.getInstance("SHA-256")).thenThrow(new NoSuchAlgorithmException("none"));
+
+            assertThrows(IllegalStateException.class, () -> legacyOnly(JWT_SECRET));
         }
     }
 }

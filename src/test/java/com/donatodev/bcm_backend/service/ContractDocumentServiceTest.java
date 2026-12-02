@@ -338,6 +338,40 @@ class ContractDocumentServiceTest {
         }
 
         @Test
+        @DisplayName("requestTermsAnalysis: queues the AI reading of the text, then gives the terms as they stand")
+        void shouldQueueTheTermsAnalysis() {
+            Contracts contract = fakeContract();
+            ContractDocument doc = fakeDoc(contract);
+            String text = "Il contratto si rinnova tacitamente salvo disdetta con preavviso di 90 giorni.";
+            doc.setExtractedText(text);
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(documentRepository.findByIdAndContractId(DOC_ID, CONTRACT_ID)).thenReturn(Optional.of(doc));
+
+            ContractTermsDTO result = contractDocumentService.requestTermsAnalysis(CONTRACT_ID, DOC_ID);
+
+            verify(termsAnalysis).request(TENANT, DOC_ID, text);
+            verify(contractAccessGuard).checkManagerCanAccess(contract);
+            assertEquals(DOC_ID, result.documentId());
+            assertEquals(List.of(ContractTermsDTO.Field.AUTO_RENEW, ContractTermsDTO.Field.NOTICE_DAYS),
+                    result.terms().stream().map(ContractTermsDTO.Term::field).toList());
+        }
+
+        @Test
+        @DisplayName("requestTermsAnalysis: a document without text (a scan OCR could not read) queues nothing")
+        void shouldNotQueueWithoutText() {
+            Contracts contract = fakeContract();
+            ContractDocument doc = fakeDoc(contract);
+            doc.setExtractedText(" ");
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(documentRepository.findByIdAndContractId(DOC_ID, CONTRACT_ID)).thenReturn(Optional.of(doc));
+
+            ContractTermsDTO result = contractDocumentService.requestTermsAnalysis(CONTRACT_ID, DOC_ID);
+
+            verify(termsAnalysis, never()).request(any(), any(), any());
+            assertEquals(List.of(), result.terms());
+        }
+
+        @Test
         @DisplayName("readTerms: throws ContractNotFoundException when document missing")
         void shouldThrowWhenDocumentNotFoundOnReadTerms() {
             when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(fakeContract());

@@ -156,17 +156,9 @@ public class UserService {
 	/**
 	 * Registers a new user with encoded password.
 	 *
-	 * @param dto the user data transfer object
-	 * @return the registered {@link Users} entity
 	 * @throws IllegalArgumentException if username or manager is already in use,
 	 * or if the manager belongs to a different tenant than the caller
 	 */
-	@Transactional
-	public Users registerUser(UserDTO dto) {
-		return register(dto);
-	}
-
-	// Shared by the public methods, so one never calls another through "this" (bypassing the proxy).
 	private Users register(UserDTO dto) {
 		UUID orgId = TenantContext.require();
 		// An account with a password chosen by whoever creates it, an administrator's
@@ -715,11 +707,6 @@ public class UserService {
 		if (!java.util.Objects.equals(target.getUsername(), AuthenticatedUserUtils.getUsernameOrNull())) {
 			reauthenticationService.require();
 		}
-	}
-
-	public Users getEntityById(UUID id) {
-		return findUserInScope(id)
-				.orElseThrow(() -> new UserNotFoundException(ERR_USER_ID + id + ERR_NOT_FOUND));
 	}
 
 }

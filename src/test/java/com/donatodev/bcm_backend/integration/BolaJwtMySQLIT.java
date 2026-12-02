@@ -156,7 +156,7 @@ class BolaJwtMySQLIT extends AbstractMySQLIntegrationTest {
         var request = org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/" + resource)
                 .header("Authorization", "Bearer " + adminToken);
         if (resource.equals("users")) {
-            // An account with a chosen password: the creator's password again (UserService.registerUser).
+            // An account with a chosen password: the creator's password again (UserService.createUser).
             request = request.header(com.donatodev.bcm_backend.support.TestReauth.HEADER,
                     com.donatodev.bcm_backend.support.TestReauth.token(jwt, jwt.getUsernameFromJwtToken(adminToken),
                             jwt.getOrganizationIdFromToken(adminToken)));
