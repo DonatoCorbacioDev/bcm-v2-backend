@@ -26,6 +26,7 @@ import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Counterparty;
 import com.donatodev.bcm_backend.exception.DuplicateInvoiceException;
+import com.donatodev.bcm_backend.exception.TierLimitExceededException;
 import com.donatodev.bcm_backend.exception.UnsafeFileException;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
@@ -194,10 +195,16 @@ public class InvoiceBatchService {
         return new InvoiceBatchItemDTO(file.name(), status, message, null, null, null, null, null, null, null, null, false);
     }
 
-    /** The exception's own message when it is one meant for the user (Italian, short), else the fallback. */
+    /**
+     * The exception's own message when it is one written for the user: BCM's
+     * checks throw IllegalArgumentException (exactly that class: a
+     * NumberFormatException's message is Java's) or the plan's limit, in
+     * Italian. Anything else (the antivirus, the schema, a bug) gets the
+     * fallback, so no technical text reaches the report.
+     */
     static String readable(Exception e, String fallback) {
+        boolean forTheUser = e.getClass() == IllegalArgumentException.class || e instanceof TierLimitExceededException;
         String message = e.getMessage();
-        return message != null && !message.isBlank() && message.length() <= 200 && !message.contains("Exception")
-                ? message : fallback;
+        return forTheUser && message != null && !message.isBlank() && message.length() <= 200 ? message : fallback;
     }
 }

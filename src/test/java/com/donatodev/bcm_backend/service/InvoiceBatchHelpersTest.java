@@ -14,6 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import com.donatodev.bcm_backend.entity.Contracts;
+import com.donatodev.bcm_backend.exception.MalwareScanUnavailableException;
+import com.donatodev.bcm_backend.exception.TierLimitExceededException;
 
 /** The batch's two pure rules: which contract is in force on a date, and which error text a user may read. */
 class InvoiceBatchHelpersTest {
@@ -36,12 +38,19 @@ class InvoiceBatchHelpersTest {
     }
 
     @Test
-    @DisplayName("an error's own message is shown only when it is a short sentence for the user")
+    @DisplayName("an error's own message is shown only when BCM wrote it for the user, short")
     void readableMessages() {
-        assertThat(InvoiceBatchService.readable(new IllegalStateException("Fattura duplicata"), "x")).isEqualTo("Fattura duplicata");
-        assertThat(InvoiceBatchService.readable(new IllegalStateException(), "x")).isEqualTo("x");
-        assertThat(InvoiceBatchService.readable(new IllegalStateException("  "), "x")).isEqualTo("x");
-        assertThat(InvoiceBatchService.readable(new IllegalStateException("a".repeat(201)), "x")).isEqualTo("x");
-        assertThat(InvoiceBatchService.readable(new IllegalStateException("java.io.IOException: boom"), "x")).isEqualTo("x");
+        assertThat(InvoiceBatchService.readable(new IllegalArgumentException("Lo ZIP non è leggibile"), "x"))
+                .isEqualTo("Lo ZIP non è leggibile");
+        assertThat(InvoiceBatchService.readable(new TierLimitExceededException("Spazio del piano esaurito"), "x"))
+                .isEqualTo("Spazio del piano esaurito");
+        assertThat(InvoiceBatchService.readable(new IllegalArgumentException(), "x")).isEqualTo("x");
+        assertThat(InvoiceBatchService.readable(new IllegalArgumentException("  "), "x")).isEqualTo("x");
+        assertThat(InvoiceBatchService.readable(new IllegalArgumentException("a".repeat(201)), "x")).isEqualTo("x");
+        // Technical text never reaches the report: the antivirus, a broken number, a bug.
+        assertThat(InvoiceBatchService.readable(new MalwareScanUnavailableException("unexpected clamd reply", null), "x"))
+                .isEqualTo("x");
+        assertThat(InvoiceBatchService.readable(new NumberFormatException("For input string: \"abc\""), "x")).isEqualTo("x");
+        assertThat(InvoiceBatchService.readable(new IllegalStateException("Fattura duplicata"), "x")).isEqualTo("x");
     }
 }

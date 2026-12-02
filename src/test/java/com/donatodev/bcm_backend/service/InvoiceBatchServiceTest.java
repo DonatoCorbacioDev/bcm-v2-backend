@@ -290,7 +290,7 @@ class InvoiceBatchServiceTest {
     }
 
     @Test
-    @DisplayName("a storage failure refuses that invoice only, with a readable reason")
+    @DisplayName("a storage failure refuses that invoice only, with a plain reason, never the technical one")
     void storageFailure() throws Exception {
         invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
         when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(contract(10, "CLOUD")));
@@ -300,7 +300,7 @@ class InvoiceBatchServiceTest {
         InvoiceBatchItemDTO item = only();
 
         assertThat(item.status()).isEqualTo(InvoiceBatchStatus.REFUSED);
-        assertThat(item.message()).isEqualTo("disk full");
+        assertThat(item.message()).isEqualTo("Caricamento non riuscito");
         assertThat(item.counterpartyId()).isEqualTo(uid(5));
     }
 
