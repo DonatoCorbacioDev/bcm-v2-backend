@@ -214,4 +214,15 @@ class NewDeviceMonitorTest {
 
         verify(slow).shutdownNow();
     }
+
+    @Test
+    @DisplayName("a request without a remote address: the device is told, the address as unknown")
+    void requestWithoutAddress() {
+        Users anna = user("Chrome su Windows");
+        requestFrom(IPHONE_SAFARI, null);
+
+        monitor.signedIn(anna);
+
+        verify(audit).saveAboutUser(eq("NEW_DEVICE_SIGN_IN"), eq(anna), contains("ip=sconosciuto"));
+    }
 }

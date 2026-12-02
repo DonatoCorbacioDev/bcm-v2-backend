@@ -3,6 +3,7 @@ package com.donatodev.bcm_backend.upload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.security.SecurityEvents;
 import com.donatodev.bcm_backend.service.LocalStorageService;
+import com.donatodev.bcm_backend.support.LogLevels;
 import com.donatodev.bcm_backend.support.TestUploads;
 
 /** The one-off recheck of files stored before the upload checks: report only. */
@@ -160,5 +162,21 @@ class StoredFileRescanTest {
         rescan(true).onReady();
         verify(documents).findAll();
         verify(invoices).findAll();
+    }
+
+    @Test
+    void withTheLogOffTheRunStillCountsAndRecords() throws Exception {
+        ContractDocument gone = ContractDocument.builder().id(UUID.randomUUID()).storagePath("gone").build();
+        when(storage.readDocument("gone")).thenThrow(new UncheckedIOException("missing", new java.io.IOException()));
+        ContractDocument active = document("d3", "<html>".getBytes(StandardCharsets.UTF_8));
+        when(documents.findAll()).thenReturn(List.of(gone, active));
+        when(invoices.findAll()).thenReturn(List.of());
+
+        LogLevels.silenced(StoredFileRescan.class, () ->
+                assertThat(rescan(true).run()).isEqualTo(new StoredFileRescan.Report(1, 0, 1, 1, true)));
+
+        verify(securityEvents).recordAbout(eq(SecurityEvents.Type.UNSAFE_UPLOAD),
+                eq("ContractDocument"), eq(active.getId()),
+                eq(ORG), anyString());
     }
 }

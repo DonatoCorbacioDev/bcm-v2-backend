@@ -100,4 +100,15 @@ class TotpKeyMigrationTest {
 
         verify(users, never()).save(any());
     }
+
+    @Test
+    void onlyUnreadableValuesAreReportedAsFailedAndLeftAlone() {
+        TotpEncryptionService encryption = new TotpEncryptionService(TOTP_KEY, JWT_SECRET, "");
+        Users broken = user("bm90IGEgcmVhbCBjaXBoZXJ0ZXh0IGF0IGFsbA==");
+        when(users.findByTotpSecretEncryptedIsNotNull()).thenReturn(List.of(broken));
+
+        new TotpKeyMigration(users, encryption).migrate();
+
+        verify(users, never()).save(broken);
+    }
 }

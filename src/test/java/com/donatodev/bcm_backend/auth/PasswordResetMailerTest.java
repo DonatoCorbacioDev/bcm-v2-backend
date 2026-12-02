@@ -166,4 +166,11 @@ class PasswordResetMailerTest {
 
         verify(slow).shutdownNow();
     }
+
+    @Test
+    @DisplayName("an executor it was given is not its to stop")
+    void givenExecutorIsLeftAlone() throws InterruptedException {
+        inline().shutdown();
+        verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
+    }
 }

@@ -251,4 +251,15 @@ class SecurityEventsTest {
         verify(audit).save("SECURITY_UNSAFE_UPLOAD", "ContractDocument", document, null, org,
                 "ip=203.0.113.7 | stored file: not a pdf");
     }
+
+    @Test
+    @DisplayName("with the log off, a refusal is still counted and stored, and a sign-in writes nothing")
+    void logOff() throws Exception {
+        com.donatodev.bcm_backend.support.LogLevels.silenced(SecurityEvents.class, () -> {
+            events.recordFor(SecurityEvents.Type.LOGIN_FAILED, "carla", ORG, null);
+            SecurityEvents.signedIn(com.donatodev.bcm_backend.entity.Users.builder().username("carla").build(), "password");
+        });
+
+        verify(audit).save("SECURITY_LOGIN_FAILED", "Security", null, "carla", ORG, "ip=203.0.113.7");
+    }
 }

@@ -315,4 +315,15 @@ class ContractAccessGuardTest {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("anna", "pw"));
         assertThrows(AccessDeniedException.class, () -> contractAccessGuard.managerScope());
     }
+
+    @Test
+    @DisplayName("managerScope: a responsabile without a profile sees nothing (an id no contract has)")
+    void managerWithoutProfileScopesToNothing() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("mgr", null, List.of(() -> "ROLE_MANAGER")));
+        Users noProfile = Users.builder().username("mgr").role(Roles.builder().role("MANAGER").build()).build();
+        when(usersRepository.findByUsernameAndOrganizationId("mgr", TENANT)).thenReturn(Optional.of(noProfile));
+
+        assertEquals(new UUID(0L, 0L), contractAccessGuard.managerScope());
+    }
 }

@@ -393,4 +393,11 @@ class SemanticSearchServiceTest {
                     () -> semanticSearchService.search("query", 10));
         }
     }
+
+    @Test
+    @DisplayName("an empty or missing vector is never stored nor compared")
+    void emptyVectorIsNotUsable() {
+        org.assertj.core.api.Assertions.assertThat(SemanticSearchService.usable(new float[0])).isFalse();
+        org.assertj.core.api.Assertions.assertThat(SemanticSearchService.usable(null)).isFalse();
+    }
 }

@@ -208,4 +208,12 @@ class ContractTermsExtractorTest {
 
         assertThat(terms).extracting(Term::field).containsExactly(Field.AUTO_RENEW);
     }
+
+    @Test
+    void aSentenceLongerThanTheReadLimitIsCutNotDropped() {
+        String endless = "Il contratto si rinnova tacitamente di anno in anno salvo disdetta " + "e ".repeat(1200);
+
+        assertThat(extractor.extract(endless)).allSatisfy(term ->
+                assertThat(term.sentence() == null ? 0 : term.sentence().length()).isLessThanOrEqualTo(2000));
+    }
 }

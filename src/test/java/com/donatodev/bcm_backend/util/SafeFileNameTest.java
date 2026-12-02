@@ -37,6 +37,8 @@ class SafeFileNameTest {
         assertThat(SafeFileName.of("riga\r\nnuova\u0000.pdf", ".pdf", "x.pdf")).isEqualTo("riganuova.pdf");
         assertThat(SafeFileName.of("contratto\u202Efdp.exe.pdf", ".pdf", "x.pdf")).isEqualTo("contrattofdp.exe.pdf");
         assertThat(SafeFileName.of("zero\u200Bwidth.pdf", ".pdf", "x.pdf")).isEqualTo("zerowidth.pdf");
+        // A no-break space before the extension is a space too, trimmed like any other.
+        assertThat(SafeFileName.of("contratto\u00A0.pdf", ".pdf", "x.pdf")).isEqualTo("contratto.pdf");
     }
 
     @Test

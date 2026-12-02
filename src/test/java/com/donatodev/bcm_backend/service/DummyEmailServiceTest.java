@@ -183,4 +183,11 @@ class DummyEmailServiceTest {
             logger.setLevel(original);
         }
     }
+
+    @Test
+    @DisplayName("with the log off, the invite stub does nothing at all")
+    void inviteWithTheLogOff() throws Exception {
+        com.donatodev.bcm_backend.support.LogLevels.silenced(DummyEmailService.class, () -> assertDoesNotThrow(()
+                -> dummyEmailService.sendInviteEmail("test@example.com", "http://invite-link", "Alfa Srl", "mario", 24)));
+    }
 }

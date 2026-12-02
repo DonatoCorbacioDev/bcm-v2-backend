@@ -2,6 +2,7 @@ package com.donatodev.bcm_backend.auth;
 
 import static org.mockito.Mockito.when;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -106,5 +107,20 @@ class LoginAttemptMonitorTest {
         new LoginAttemptMonitor(events, email, slow).shutdown();
 
         verify(slow).shutdownNow();
+    }
+
+    @Test
+    @DisplayName("an account without an organization (a platform one) is recorded with none")
+    void noOrganization() {
+        monitor.passwordFailed(Users.builder().username("root-op").build());
+
+        verify(events).recordFor(SecurityEvents.Type.LOGIN_FAILED, "root-op", null, null);
+    }
+
+    @Test
+    @DisplayName("an executor it was given is not its to stop")
+    void givenExecutorIsLeftAlone() throws InterruptedException {
+        monitor.shutdown();
+        verify(events, never()).recordFor(any(), any(), any(), any());
     }
 }

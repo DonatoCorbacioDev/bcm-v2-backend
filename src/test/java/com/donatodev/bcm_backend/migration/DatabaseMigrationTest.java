@@ -60,6 +60,9 @@ class DatabaseMigrationTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_URL");
         assertThatThrownBy(() -> DatabaseMigration.migrate(noUsername))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_USERNAME");
+        Map<String, String> blankUrl = Map.of("DB_URL", " ", "DB_USERNAME", "u", "DB_PASSWORD", "p");
+        assertThatThrownBy(() -> DatabaseMigration.migrate(blankUrl))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_URL");
     }
 
     @Test
