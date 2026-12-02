@@ -913,4 +913,24 @@ class ContractImportServiceTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("an .xlsx whose compressed data is damaged is refused as not a valid Excel file")
+    void damagedArchiveIsNotAnXlsx() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(out)) {
+            zip.putNextEntry(new java.util.zip.ZipEntry("xl/workbook.xml"));
+            zip.write("<workbook/>".repeat(200).getBytes());
+            zip.closeEntry();
+        }
+        byte[] archive = out.toByteArray();
+        int data = 30 + "xl/workbook.xml".length();
+        for (int i = data; i < data + 20; i++) {
+            archive[i] = (byte) 0xFF;
+        }
+
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> ContractImportService.checkExpandedSize(archive));
+        assertEquals("Il file non è un file Excel .xlsx valido", refused.getMessage());
+    }
 }

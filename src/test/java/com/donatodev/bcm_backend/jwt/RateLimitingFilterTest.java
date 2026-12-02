@@ -242,6 +242,27 @@ class RateLimitingFilterTest {
         }
 
         @Test
+        @DisplayName("the 2FA setup after a login is rate-limited on its own budget: setting it up never locks the login")
+        void shouldRateLimitEnrollmentApartFromLogin() throws Exception {
+            FilterChain chain = mock(FilterChain.class);
+            MockHttpServletRequest enroll = pathRequest("/auth/2fa/enroll/confirm");
+            enroll.setRemoteAddr("10.8.8.8");
+            MockHttpServletRequest login = loginRequest();
+            login.setRemoteAddr("10.8.8.8");
+
+            for (int i = 0; i < 2; i++) {
+                filter.doFilter(enroll, new MockHttpServletResponse(), chain);
+            }
+            MockHttpServletResponse blockedEnroll = new MockHttpServletResponse();
+            filter.doFilter(enroll, blockedEnroll, chain);
+            MockHttpServletResponse login1 = new MockHttpServletResponse();
+            filter.doFilter(login, login1, chain);
+
+            assertEquals(429, blockedEnroll.getStatus());
+            assertNotEquals(429, login1.getStatus(), "setting 2FA up must not use up the login's budget");
+        }
+
+        @Test
         @Order(5)
         @DisplayName("Different IPs have independent buckets")
         void shouldTrackBucketsPerIp() throws Exception {

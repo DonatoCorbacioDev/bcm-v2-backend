@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -199,6 +200,24 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(cookie().exists(RefreshCookieFactory.COOKIE_NAME))
                 .andExpect(cookie().httpOnly(RefreshCookieFactory.COOKIE_NAME, true));
+    }
+
+    @Test
+    @DisplayName("an administrator without 2FA signs in to set it up first: a setup token, no session, no cookie")
+    void adminWithoutTwoFactorMustSetItUp() throws Exception {
+        Roles admin = rolesRepository.findByRole("ADMIN").orElseGet(() -> rolesRepository.save(Roles.builder().role("ADMIN").build()));
+        usersRepository.save(Users.builder()
+                .username("newadmin").passwordHash(passwordEncoder.encode("mypwd123")).verified(true)
+                .manager(managersRepository.findById(managerId).orElseThrow()).role(admin).build());
+
+        mockMvc.perform(post("/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new AuthRequestDTO("newadmin", "mypwd123"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mfaSetupRequired").value(true))
+                .andExpect(jsonPath("$.setupToken").exists())
+                .andExpect(jsonPath("$.token").doesNotExist())
+                .andExpect(cookie().doesNotExist(RefreshCookieFactory.COOKIE_NAME));
     }
 
     /**

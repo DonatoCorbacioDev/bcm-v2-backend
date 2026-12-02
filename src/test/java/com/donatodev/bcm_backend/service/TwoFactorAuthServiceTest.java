@@ -567,9 +567,12 @@ class TwoFactorAuthServiceTest {
         @DisplayName("a wrong code is refused and nothing is saved")
         void wrongCode() {
             Users user = withTwoFactor(TotpUtil.generateSecret());
-            when(recoveryCodeRepository.findByUserIdAndUsedAtIsNull(uid(1))).thenReturn(List.of());
+            TotpRecoveryCode other = TotpRecoveryCode.builder().id(uid(9)).user(user).codeHash("hash").build();
+            when(recoveryCodeRepository.findByUserIdAndUsedAtIsNull(uid(1))).thenReturn(List.of(other));
+            when(passwordEncoder.matches("000000", "hash")).thenReturn(false);
 
             assertFalse(twoFactorAuthService.verifyCurrentCode(user, "000000"));
+            assertNull(other.getUsedAt());
             verify(usersRepository, never()).save(any());
         }
 

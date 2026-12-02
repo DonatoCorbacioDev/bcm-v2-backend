@@ -455,4 +455,30 @@ class GlobalExceptionHandlerTest {
             assertEquals(GlobalExceptionHandler.INTERNAL_ERROR, response.getBody().message());
         }
     }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("an unknown role is a 404 with its message")
+    void roleNotFound() {
+        ResponseEntity<ApiErrorResponse> response =
+                new GlobalExceptionHandler().handleRoleNotFound(new RoleNotFoundException("Ruolo non trovato"));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals("Ruolo non trovato", response.getBody().message());
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("Spring's other statuses keep their code, with a fixed message: 'not valid' for 4xx, 'internal' for 5xx")
+    void otherSpringStatuses() {
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+
+        ResponseEntity<ApiErrorResponse> conflict =
+                handler.handleUnexpected(new org.springframework.web.ErrorResponseException(HttpStatus.CONFLICT));
+        ResponseEntity<ApiErrorResponse> unavailable =
+                handler.handleUnexpected(new org.springframework.web.ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
+        assertEquals("Richiesta non valida", conflict.getBody().message());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, unavailable.getStatusCode());
+        assertEquals("Errore interno del server", unavailable.getBody().message());
+    }
 }

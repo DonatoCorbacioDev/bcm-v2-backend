@@ -95,4 +95,29 @@ class PasswordStrengthServiceTest {
         assertThatCode(() -> strength.require("Vesuvio-Lungomare-41", "anna", "Nortiva Solutions"))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("the shipped list is read one password a line, without blanks and comments")
+    void readsTheList() {
+        java.io.InputStream list = new java.io.ByteArrayInputStream(
+                String.join("\n", "# comment", "", "  qwerty  ", "password").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        org.assertj.core.api.Assertions.assertThat(PasswordStrengthService.read(list))
+                .containsExactlyInAnyOrder("qwerty", "password");
+    }
+
+    @Test
+    @DisplayName("a missing or unreadable list stops the start instead of letting every password through")
+    void brokenListFailsLoudly() {
+        assertThatThrownBy(() -> PasswordStrengthService.load("/security/not-there.txt"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("not-there.txt");
+
+        java.io.InputStream broken = new java.io.InputStream() {
+            @Override
+            public int read() throws java.io.IOException {
+                throw new java.io.IOException("disk error");
+            }
+        };
+        assertThatThrownBy(() -> PasswordStrengthService.read(broken)).isInstanceOf(java.io.UncheckedIOException.class);
+    }
 }

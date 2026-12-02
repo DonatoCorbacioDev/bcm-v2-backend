@@ -85,6 +85,10 @@ class OllamaContractTermsModelTest {
         when(api.chat(any())).thenReturn(answer(""));
         assertThatThrownBy(() -> model.read(PASSAGES))
                 .isInstanceOf(ContractTermsModelException.class).extracting("code").isEqualTo("bad_answer");
+        // Valid JSON, but a list or a bare value: not the object asked for.
+        when(api.chat(any())).thenReturn(answer("[1, 2]"));
+        assertThatThrownBy(() -> model.read(PASSAGES))
+                .isInstanceOf(ContractTermsModelException.class).extracting("code").isEqualTo("bad_answer");
     }
 
     @Test
@@ -94,6 +98,11 @@ class OllamaContractTermsModelTest {
         assertThatThrownBy(() -> model.read(List.of("testo"))).extracting("code").isEqualTo("timeout");
 
         doThrow(new ResourceAccessException("connect", new java.net.ConnectException("refused"))).when(api).chat(any());
+        assertThatThrownBy(() -> model.read(List.of("testo"))).extracting("code").isEqualTo("unreachable");
+
+        // An HTTP error from the model server (a 500, a model not pulled) is unreachable too.
+        doThrow(new org.springframework.web.client.HttpServerErrorException(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR))
+                .when(api).chat(any());
         assertThatThrownBy(() -> model.read(List.of("testo"))).extracting("code").isEqualTo("unreachable");
     }
 }

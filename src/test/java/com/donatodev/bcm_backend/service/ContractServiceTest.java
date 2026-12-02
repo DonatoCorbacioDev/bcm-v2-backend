@@ -775,6 +775,36 @@ class ContractServiceTest {
             assertEquals(null, existing.getWorkflowStage());
         }
 
+        @Test
+        @DisplayName("Update contract puts a contract without a status (older data) made a draft at the draft stage")
+        void shouldStartTheDraftStageForAContractWithoutStatus() {
+            mockAuthentication("admin", "ADMIN");
+            Roles adminRole = Roles.builder().role("ADMIN").build();
+            Users adminUser = Users.builder().id(uid(100)).username("admin").role(adminRole).build();
+            when(usersRepository.findByUsername("admin")).thenReturn(Optional.of(adminUser));
+
+            Contracts existing = Contracts.builder()
+                    .id(uid(1))
+                    .counterparty(Counterparty.builder().name("Client").type(CounterpartyType.CUSTOMER).build())
+                    .contractNumber("CNTR-NO-STATUS")
+                    .startDate(LocalDate.of(2027, Month.JUNE, 15))
+                    .endDate(LocalDate.of(2027, Month.JUNE, 15).plusDays(10))
+                    .build();
+
+            ContractDTO updateDTO = new ContractDTO(uid(1), uid(1), new com.donatodev.bcm_backend.dto.CounterpartyDTO(uid(1), "Client", com.donatodev.bcm_backend.entity.CounterpartyType.CUSTOMER, null, null, null, null, null, null, null, null, null), "CNTR-NO-STATUS", null, null,
+                    ContractStatus.DRAFT, LocalDate.of(2027, Month.JUNE, 15),
+                    LocalDate.of(2027, Month.JUNE, 15).plusDays(10), uid(1), uid(1), null, null, null, null);
+
+            when(contractsRepository.findByIdAndOrganization_Id(uid(1), TENANT)).thenReturn(Optional.of(existing));
+            when(contractsRepository.save(existing)).thenReturn(existing);
+            when(contractMapper.toDTO(existing)).thenReturn(updateDTO);
+            when(businessAreasRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(BusinessAreas.builder().id(uid(1)).name("Area").build()));
+
+            contractService.updateContract(uid(1), updateDTO);
+
+            assertEquals(com.donatodev.bcm_backend.entity.WorkflowStage.DRAFT, existing.getWorkflowStage());
+        }
+
         /**
          * Tests that editing other fields of a DRAFT contract without
          * changing its status leaves the workflow stage untouched.

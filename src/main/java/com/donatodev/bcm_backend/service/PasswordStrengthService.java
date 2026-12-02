@@ -114,12 +114,18 @@ public class PasswordStrengthService {
         }
     }
 
-    private static Set<String> load(String resource) {
-        Set<String> passwords = new HashSet<>();
+    /** A list shipped with the backend: its absence is a broken build, so the start fails. */
+    static Set<String> load(String resource) {
         InputStream in = PasswordStrengthService.class.getResourceAsStream(resource);
         if (in == null) {
             throw new IllegalStateException("Missing " + resource);
         }
+        return read(in);
+    }
+
+    /** One password a line; blank lines and "#" comments skipped. */
+    static Set<String> read(InputStream in) {
+        Set<String> passwords = new HashSet<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {

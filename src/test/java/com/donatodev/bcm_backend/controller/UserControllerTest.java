@@ -85,6 +85,9 @@ class UserControllerTest {
     private RolesRepository rolesRepository;
 
     @Autowired
+    private com.donatodev.bcm_backend.repository.InviteTokenRepository inviteTokenRepository;
+
+    @Autowired
     private TestDataCleaner testDataCleaner;
 
     /**
@@ -342,6 +345,25 @@ class UserControllerTest {
             mockMvc.perform(delete("/users/{id}", userToDelete.getId())
                     .with(csrf()))
                     .andExpect(status().isNoContent());
+        }
+
+        @Test
+        @DisplayName("An admin cancels a pending invitation: its link stops working, and a second cancel finds nothing")
+        @WithMockUser(roles = "ADMIN")
+        void shouldCancelAnInvitation() throws Exception {
+            Managers manager = managersRepository.save(Managers.builder().organization(testOrg)
+                    .firstName("Giorgio").lastName("Bianchi").email("giorgio.bianchi@example.com").build());
+            com.donatodev.bcm_backend.entity.InviteToken invite = inviteTokenRepository.save(
+                    com.donatodev.bcm_backend.entity.InviteToken.builder().token("test-invite-hash")
+                            .expiryDate(java.time.LocalDateTime.now().plusHours(24)).username("giorgio.bianchi@example.com")
+                            .role("MANAGER").managerId(manager.getId()).build());
+
+            mockMvc.perform(delete("/users/invites/{id}", invite.getId()).with(csrf()))
+                    .andExpect(status().isNoContent());
+            org.assertj.core.api.Assertions.assertThat(inviteTokenRepository.findById(invite.getId())).isEmpty();
+
+            mockMvc.perform(delete("/users/invites/{id}", invite.getId()).with(csrf()))
+                    .andExpect(status().isNotFound());
         }
 
         /**
