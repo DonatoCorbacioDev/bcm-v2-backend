@@ -302,4 +302,17 @@ class ContractAccessGuardTest {
                     () -> contractAccessGuard.checkManagerCanAccess(contract));
         }
     }
+
+    @Test
+    @DisplayName("managerScope: nobody signed in (no session, an anonymous one, or one not authenticated) is refused")
+    void managerScopeNeedsASignedInUser() {
+        assertThrows(AccessDeniedException.class, () -> contractAccessGuard.managerScope());
+
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("anonymousUser", null, List.of()));
+        assertThrows(AccessDeniedException.class, () -> contractAccessGuard.managerScope());
+
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("anna", "pw"));
+        assertThrows(AccessDeniedException.class, () -> contractAccessGuard.managerScope());
+    }
 }

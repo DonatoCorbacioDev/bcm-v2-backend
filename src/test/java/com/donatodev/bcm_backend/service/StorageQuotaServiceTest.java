@@ -95,4 +95,12 @@ class StorageQuotaServiceTest {
         assertThatCode(() -> quota.requireRoom(null, 10 * MB)).doesNotThrowAnyException();
         verify(organizations, never()).findByIdForUpdate(uid(1));
     }
+
+    @Test
+    @DisplayName("an organization deleted meanwhile: nothing to check against")
+    void organizationGone() {
+        when(organizations.findByIdForUpdate(uid(1))).thenReturn(java.util.Optional.empty());
+
+        assertThatCode(() -> quota.requireRoom(uid(1), 10 * MB)).doesNotThrowAnyException();
+    }
 }

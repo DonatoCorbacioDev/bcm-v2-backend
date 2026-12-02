@@ -107,6 +107,15 @@ class SecurityReportServiceTest {
     }
 
     @Test
+    @DisplayName("no username behind any episode: the users' list is left out, the addresses' stays")
+    void noUsersNoUsersList() {
+        String body = SecurityReportService.body(
+                List.of(event("SECURITY_RATE_LIMITED", null, "ip=198.51.100.9 | /auth/login")), byAction());
+
+        assertThat(body).doesNotContain("Utenti con più episodi").contains("<li>198.51.100.9: 1</li>");
+    }
+
+    @Test
     @DisplayName("a username is escaped: it is text a visitor chose")
     void escapesUserText() {
         String body = SecurityReportService.body(

@@ -56,6 +56,8 @@ class VatNumbersTest {
         // Found in the interface review: 11 digits, check digit 4, written 9.
         assertThat(VatNumbers.violation("IT04932843789")).isEqualTo(VatNumbers.WRONG_CHECK_DIGIT);
         assertThat(VatNumbers.violation("IT01234567897")).isNull();
+        assertThat(VatNumbers.violation(null)).isEqualTo(VatNumbers.INVALID);
+        assertThat(VatNumbers.violation("  ")).isEqualTo(VatNumbers.INVALID);
     }
 
     @Test

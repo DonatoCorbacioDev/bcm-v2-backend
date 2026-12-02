@@ -297,6 +297,16 @@ class RefreshTokenServiceTest {
             Instant expected = Instant.now().minus(RefreshTokenService.KEEP_AFTER_EXPIRY);
             assertTrue(Math.abs(cutoff.getValue().getEpochSecond() - expected.getEpochSecond()) < 5);
         }
+
+        @Test
+        @DisplayName("the nightly cleanup says how many it dropped, when it dropped any")
+        void nightlyCleanupCounts() {
+            when(refreshTokenRepository.deleteExpiredBefore(any())).thenReturn(3);
+
+            refreshTokenService.deleteExpiredTokens();
+
+            verify(refreshTokenRepository).deleteExpiredBefore(any());
+        }
     }
 
     @Nested

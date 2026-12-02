@@ -93,4 +93,15 @@ class LoginAttemptMonitorTest {
                 .doesNotContain("<b onmouseover")
                 .contains("&lt;b onmouseover=&quot;x&quot;&gt;bob&lt;/b&gt;");
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("a mail thread that does not stop within ten seconds is stopped by force")
+    void slowThreadIsStoppedByForce() throws InterruptedException {
+        java.util.concurrent.ExecutorService slow = org.mockito.Mockito.mock(java.util.concurrent.ExecutorService.class);
+        org.mockito.Mockito.when(slow.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS)).thenReturn(false);
+
+        new LoginAttemptMonitor(events, email, slow).shutdown();
+
+        org.mockito.Mockito.verify(slow).shutdownNow();
+    }
 }
