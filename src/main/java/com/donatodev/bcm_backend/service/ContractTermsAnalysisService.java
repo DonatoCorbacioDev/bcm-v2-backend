@@ -197,7 +197,8 @@ public class ContractTermsAnalysisService {
         }
         UUID id = next.get().getId();
         Integer claimed = transactions.execute(status -> repository.claim(id, now));
-        if (claimed == null || claimed == 0) {
+        // One row taken: this worker reads it. None (another one took it first): leave it.
+        if (!Integer.valueOf(1).equals(claimed)) {
             return;
         }
         String text = documentRepository.findById(next.get().getDocumentId())

@@ -295,4 +295,73 @@ class ContractTermsAnalysisServiceTest {
                     .isInstanceOf(IllegalStateException.class);
         }
     }
+
+    @Nested
+    @DisplayName("the remaining paths")
+    class Edges {
+
+        @Test
+        @DisplayName("switched on without a model configured: the rules as always, and the worker idles")
+        void onWithoutAModel() {
+            when(provider.getIfAvailable()).thenReturn(null);
+
+            assertThat(service(true).view(ORG, DOC, TEXT, rules()).aiStatus()).isEqualTo(AiStatus.DISABLED);
+            service(true).processNext();
+
+            verify(repository, never()).findFirstByStatusOrderByRequestedAtAsc(any());
+        }
+
+        @Test
+        @DisplayName("nobody signed in is not the public demo: the reading is offered")
+        void noSessionIsNotTheDemo() {
+            SecurityContextHolder.clearContext();
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.empty());
+
+            assertThat(service(true).view(ORG, DOC, TEXT, rules()).aiStatus()).isEqualTo(AiStatus.NOT_REQUESTED);
+        }
+
+        @Test
+        @DisplayName("asking again for a reading already queued or done changes nothing")
+        void requestAgain() {
+            ContractTermsAnalysis queued = analysis(Status.PENDING);
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.of(queued));
+
+            service(true).request(ORG, DOC, TEXT);
+
+            verify(repository, never()).save(any());
+            assertThat(queued.getStatus()).isEqualTo(Status.PENDING);
+        }
+
+        @Test
+        @DisplayName("a document gone meanwhile is not read")
+        void documentGone() {
+            ContractTermsAnalysis pending = analysis(Status.PENDING);
+            when(repository.findByStatusAndStartedAtBefore(eq(Status.RUNNING), any())).thenReturn(List.of());
+            when(repository.findFirstByStatusOrderByRequestedAtAsc(Status.PENDING)).thenReturn(Optional.of(pending));
+            when(repository.claim(pending.getId(), NOW)).thenReturn(1);
+            when(repository.findById(pending.getId())).thenReturn(Optional.of(pending));
+            when(documents.findById(DOC)).thenReturn(Optional.empty());
+            service(true).processNext();
+            verify(model, never()).read(any());
+            assertThat(pending.getErrorCode()).isEqualTo("text_changed");
+        }
+
+        @Test
+        @DisplayName("a reading done without a stored result proposes nothing")
+        void doneWithoutResult() {
+            ContractTermsAnalysis done = analysis(Status.DONE);
+            when(repository.findByOrgIdAndDocumentIdAndTextSha256(eq(ORG), eq(DOC), anyString())).thenReturn(Optional.of(done));
+
+            ContractTermsDTO view = service(true).view(ORG, DOC, TEXT, rules());
+
+            assertThat(view.aiStatus()).isEqualTo(AiStatus.DONE);
+            assertThat(view.terms()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("no text hashes like an empty one")
+        void nullText() {
+            assertThat(ContractTermsAnalysisService.sha256(null)).isEqualTo(ContractTermsAnalysisService.sha256(""));
+        }
+    }
 }

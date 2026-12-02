@@ -276,4 +276,109 @@ class ContractTermsGuardsTest {
                     template)).isEmpty();
         }
     }
+
+    @Nested
+    @DisplayName("passages and clauses: the edges")
+    class PassageEdges {
+
+        @Test
+        @DisplayName("no text gives no passage, no clause, and is no template")
+        void noText() {
+            assertThat(ContractTermsPassages.select(null)).isEmpty();
+            assertThat(ContractTermsPassages.clauses(null)).isEmpty();
+            assertThat(ContractTermsPassages.unfilledTemplate(null)).isFalse();
+        }
+
+        @Test
+        @DisplayName("two clauses far apart are two passages, not one window stretched over the pages between")
+        void farApartClausesAreSeparatePassages() {
+            String filler = "Il fornitore svolge il servizio con cura e diligenza professionale. ".repeat(40);
+            String text = "Il contratto si rinnova tacitamente salvo disdetta. " + filler
+                    + "La proroga avviene salvo disdetta con preavviso.";
+
+            assertThat(ContractTermsPassages.select(text)).hasSize(2);
+        }
+
+        @Test
+        @DisplayName("clauses are the renewal sentences of a readable length, once each, eight at most")
+        void clauseRules() {
+            String renewal = "Il contratto si rinnova tacitamente per un anno, salvo disdetta con preavviso scritto";
+            StringBuilder text = new StringBuilder()
+                    .append("Si rinnova.")                                   // too short
+                    .append(" Il fornitore consegna i beni presso la sede del cliente entro trenta giorni lavorativi.")
+                    .append(" ").append(renewal).append(".")
+                    .append(" ").append(renewal).append(".")                // the same sentence again
+                    .append(" Il rinnovo ").append("avviene secondo le regole del contratto ".repeat(12)).append(".");
+            for (int i = 0; i < 10; i++) {
+                text.append(" Clausola ").append(i).append(": la disdetta va inviata con preavviso di novanta giorni.");
+            }
+
+            List<String> clauses = ContractTermsPassages.clauses(text.toString());
+
+            assertThat(clauses).hasSize(ContractTermsPassages.MAX_CLAUSES).doesNotHaveDuplicates()
+                    .first().asString().startsWith("Il contratto si rinnova tacitamente");
+            assertThat(clauses).allSatisfy(c -> assertThat(c.length()).isBetween(40, 400));
+        }
+
+        @Test
+        @DisplayName("a box to tick near the renewal makes it a template")
+        void boxMakesATemplate() {
+            assertThat(ContractTermsPassages.unfilledTemplate("Rinnovo automatico: ☐ sì ☐ no")).isTrue();
+        }
+    }
+
+    @Nested
+    @DisplayName("the guards: remaining combinations")
+    class GuardEdges {
+
+        @Test
+        @DisplayName("a rules' notice without its sentence is kept: there is no clause to judge it by")
+        void noticeWithoutSentenceIsKept() {
+            Term notice = new Term(Field.NOTICE_DAYS, "90", "90", null);
+
+            assertThat(ContractTermsGuards.guardedRules(List.of(notice), TEXT)).containsKey(Field.NOTICE_DAYS);
+        }
+
+        @Test
+        @DisplayName("on a conflicting field nothing is proposed, even when rules and model agree")
+        void conflictWins() {
+            String text = "Il contratto si rinnova salvo disdetta con 30 giorni di preavviso. "
+                    + "Per il servizio B la disdetta va data con 60 giorni di preavviso.";
+            List<Term> rules = List.of(rule(Field.NOTICE_DAYS, "30", "salvo disdetta con 30 giorni di preavviso"));
+
+            assertThat(ContractTermsGuards.agreement(rules,
+                    Map.of(Field.NOTICE_DAYS, found("30", "giorni", "salvo disdetta con 30 giorni di preavviso")), text))
+                    .isEmpty();
+        }
+
+        @Test
+        @DisplayName("months read as years only with a whole number of years written next to a year word")
+        void yearsOnlyWhenTheyAddUp() {
+            String text = "Si rinnova di due periodi; si rinnova per tre anni; si rinnova per 13 mesi; si rinnova per 0 mesi.";
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS, found("24", "mesi", "Si rinnova di due periodi"), text))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS, found("24", "mesi", "si rinnova per tre anni"), text))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS, found("26", "mesi", "si rinnova per tre anni"), text))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS, found("0", "mesi", "si rinnova per 0 mesi"), text))
+                    .isEqualTo("0");
+            // In years, the number itself is what the quote must hold: "due" is there, so 2 years, 24 months.
+            assertThat(ContractTermsGuards.checkedModelValue(Field.RENEWAL_MONTHS, found("2", "anni", "Si rinnova di due periodi"), text))
+                    .isEqualTo("24");
+        }
+
+        @Test
+        @DisplayName("periods in years and in months are compared in months")
+        void periodsInMonths() {
+            assertThat(ContractTermsGuards.conflictingFields("Si rinnova per un anno. Il servizio B si rinnova per 12 mesi.")).isEmpty();
+        }
+
+        @Test
+        @DisplayName("no text: nothing is quoted from it")
+        void noText() {
+            assertThat(ContractTermsGuards.checkedModelValue(Field.NOTICE_DAYS, found("90", "giorni", "novanta giorni"), null))
+                    .isNull();
+        }
+    }
 }

@@ -135,7 +135,8 @@ public class OllamaContractTermsModel implements ContractTermsModel {
         } catch (JacksonException e) {
             throw new ContractTermsModelException("bad_answer", e);
         }
-        if (root == null || !root.isObject()) {
+        // Never null: the text is not blank, so Jackson always gives a node.
+        if (!root.isObject()) {
             throw new ContractTermsModelException("bad_answer", null);
         }
         Map<Field, ModelAnswer> answers = new EnumMap<>(Field.class);

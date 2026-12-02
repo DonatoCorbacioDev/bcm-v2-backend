@@ -303,4 +303,41 @@ class InvoiceBatchServiceTest {
         assertThat(item.message()).isEqualTo("disk full");
         assertThat(item.counterpartyId()).isEqualTo(uid(5));
     }
+
+    @Test
+    @DisplayName("an administrator with no contract for the supplier is told so, without 'assegnato a te'; drafts never count")
+    void adminWithoutContracts() throws Exception {
+        invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
+        Contracts draft = contract(10, "DRAFT");
+        draft.setStatus(ContractStatus.DRAFT);
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(draft));
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.NO_CONTRACT);
+        assertThat(item.message()).doesNotContain("assegnato a te").contains("Nuvola");
+    }
+
+    @Test
+    @DisplayName("several contracts: an invoice with no amount, or no date, is left to the user; another year or month never matches")
+    void amountsThatCannotDecide() throws Exception {
+        Contracts cloud = contract(10, "CLOUD");
+        Contracts backup = contract(11, "BACKUP");
+        when(contractsRepository.findByCounterparty_IdAndOrganization_Id(uid(5), ORG)).thenReturn(List.of(cloud, backup));
+
+        invoiceOn("IT07824150960", MARCH_15, null, null);
+        assertThat(only().status()).isEqualTo(InvoiceBatchStatus.AMBIGUOUS);
+
+        org.mockito.Mockito.reset(parser);
+        invoiceOn("IT07824150960", null, new BigDecimal("100.00"), null);
+        assertThat(only().status()).isEqualTo(InvoiceBatchStatus.AMBIGUOUS);
+
+        org.mockito.Mockito.reset(parser);
+        invoiceOn("IT07824150960", MARCH_15, new BigDecimal("100.00"), null);
+        FinancialValues lastYear = expected(3, 100.0);
+        lastYear.setYear(2025);
+        when(financialValuesRepository.findByContractId(uid(10))).thenReturn(List.of(lastYear));
+        when(financialValuesRepository.findByContractId(uid(11))).thenReturn(List.of(expected(4, 100.0)));
+        assertThat(only().status()).isEqualTo(InvoiceBatchStatus.AMBIGUOUS);
+    }
 }

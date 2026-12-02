@@ -154,7 +154,7 @@ public class InvoiceBatchService {
                 : inForce;
     }
 
-    private static boolean covers(Contracts contract, LocalDate date) {
+    static boolean covers(Contracts contract, LocalDate date) {
         if (date == null) {
             return false;
         }
@@ -195,7 +195,7 @@ public class InvoiceBatchService {
     }
 
     /** The exception's own message when it is one meant for the user (Italian, short), else the fallback. */
-    private static String readable(Exception e, String fallback) {
+    static String readable(Exception e, String fallback) {
         String message = e.getMessage();
         return message != null && !message.isBlank() && message.length() <= 200 && !message.contains("Exception")
                 ? message : fallback;

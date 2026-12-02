@@ -105,4 +105,26 @@ class OllamaContractTermsModelTest {
                 .when(api).chat(any());
         assertThatThrownBy(() -> model.read(List.of("testo"))).extracting("code").isEqualTo("unreachable");
     }
+
+    @Test
+    @DisplayName("the answer is read field by field: missing fields, non-object entries and JSON nulls are left out or empty")
+    void parsesFieldByField() {
+        Map<Field, ModelAnswer> answers = OllamaContractTermsModel.parse("""
+                {"NOTICE_DAYS": {"status": "found", "value": "60", "unit": null},
+                 "AUTO_RENEW": "true"}
+                """);
+
+        assertThat(answers).containsOnlyKeys(Field.NOTICE_DAYS);
+        ModelAnswer notice = answers.get(Field.NOTICE_DAYS);
+        assertThat(notice.value()).isEqualTo("60");
+        assertThat(notice.unit()).isNull();
+        assertThat(notice.quote()).isNull();
+    }
+
+    @Test
+    @DisplayName("no answer at all is a bad answer")
+    void nullAnswer() {
+        assertThatThrownBy(() -> OllamaContractTermsModel.parse(null))
+                .isInstanceOf(ContractTermsModelException.class).extracting("code").isEqualTo("bad_answer");
+    }
 }
