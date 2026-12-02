@@ -3,7 +3,15 @@ package com.donatodev.bcm_backend.migration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -11,6 +19,9 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.flywaydb.core.api.MigrationVersion;
+import org.flywaydb.core.api.output.MigrateResult;
+import org.mockito.MockedStatic;
 
 /** Where the migration step takes the owner's password: the variable, else the Docker secret file. */
 class DatabaseMigrationTest {
@@ -49,5 +60,29 @@ class DatabaseMigrationTest {
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_URL");
         assertThatThrownBy(() -> DatabaseMigration.migrate(noUsername))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("DB_USERNAME");
+    }
+
+    @Test
+    @DisplayName("the step prints one line with what it applied, which docker compose logs show")
+    void mainPrintsTheResult() {
+        MigrateResult applied = mock(MigrateResult.class);
+        applied.migrationsExecuted = 2;
+        applied.targetSchemaVersion = MigrationVersion.fromVersion("74").getVersion();
+        MigrateResult nothing = mock(MigrateResult.class);
+        PrintStream console = System.out;
+        ByteArrayOutputStream printed = new ByteArrayOutputStream();
+        try (MockedStatic<DatabaseMigration> step = mockStatic(DatabaseMigration.class, CALLS_REAL_METHODS)) {
+            step.when(() -> DatabaseMigration.migrate(any())).thenReturn(applied, nothing);
+            System.setOut(new PrintStream(printed, true, StandardCharsets.UTF_8));
+
+            DatabaseMigration.main(new String[0]);
+            DatabaseMigration.main(new String[0]);
+        } finally {
+            System.setOut(console);
+        }
+
+        assertThat(printed.toString(StandardCharsets.UTF_8))
+                .contains("Schema migrations: 2 applied, schema at version 74")
+                .contains("Schema migrations: 0 applied, schema at version unchanged");
     }
 }

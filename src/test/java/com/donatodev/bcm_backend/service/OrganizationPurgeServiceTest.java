@@ -165,7 +165,7 @@ class OrganizationPurgeServiceTest {
     @DisplayName("A failed organization doesn't stop the next one")
     void failureDoesNotStopTheOthers() {
         due(uid(7), ORG);
-        when(jdbc.queryForList(contains("FOR UPDATE"), eq(uid(7)))).thenThrow(new IllegalStateException("db down"));
+        when(jdbc.queryForList(contains("FOR UPDATE"), eq(uid(7).toString()))).thenThrow(new IllegalStateException("db down"));
         organization(LocalDateTime.now().minusDays(1), "FREE", null);
 
         assertThat(service.purgeDueOrganizations()).isEqualTo(1);

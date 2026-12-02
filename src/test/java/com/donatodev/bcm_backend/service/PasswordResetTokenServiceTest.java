@@ -138,5 +138,18 @@ class PasswordResetTokenServiceTest {
             service.deleteToken(token);
             verify(repository).delete(token);
         }
+
+        @Test
+        @DisplayName("Of two requests with the same link, the second finds it used and changes nothing")
+        void shouldRefuseALinkAlreadyUsed() {
+            PasswordResetToken token = PasswordResetToken.builder().id(uid(3)).token("abc")
+                    .expiryDate(LocalDateTime.now().plusMinutes(10)).build();
+            when(repository.findByToken(TokenHash.sha256Hex("abc"))).thenReturn(Optional.of(token));
+            when(repository.deleteToUse(uid(3))).thenReturn(0);
+
+            IllegalStateException ex = assertThrows(IllegalStateException.class,
+                    () -> service.resetPassword("abc", "Faro-Mareggiata-58"));
+            assertEquals("Reset token already used", ex.getMessage());
+        }
     }
 }
