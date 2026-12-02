@@ -206,6 +206,7 @@ class ContractTermsGuardsTest {
             assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, "2026-12-31", null)).isEqualTo("2026-12-31");
             assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, "31/12/2026", null)).isNull();
             assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, " ", null)).isNull();
+            assertThat(ContractTermsGuards.rulesForm(Field.END_DATE, null, null)).isNull();
         }
 
         @Test
@@ -224,12 +225,17 @@ class ContractTermsGuardsTest {
         @Test
         @DisplayName("a date must be in its quote, day and month with or without the leading zero")
         void dateInQuote() {
-            String text = "Il contratto decorre dal 1/3/2026 e scade il 31/12/2026.";
+            String text = "Il contratto decorre dal 1/3/2026 e scade il 31/12/2026, o il 30/12/2026.";
             assertThat(ContractTermsGuards.checkedModelValue(Field.START_DATE, found("2026-03-01", null, "decorre dal 1/3/2026"), text))
                     .isEqualTo("2026-03-01");
             assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-12-31", null, "scade il 31/12/2026"), text))
                     .isEqualTo("2026-12-31");
             assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-12-30", null, "scade il 31/12/2026"), text))
+                    .isNull();
+            // Another year, or another month, is not the date the quote gives.
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2027-12-31", null, "scade il 31/12/2026"), text))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-11-30", null, "o il 30/12/2026"), text))
                     .isNull();
         }
 
@@ -316,8 +322,8 @@ class ContractTermsGuardsTest {
             List<String> clauses = ContractTermsPassages.clauses(text.toString());
 
             assertThat(clauses).hasSize(ContractTermsPassages.MAX_CLAUSES).doesNotHaveDuplicates()
+                    .allSatisfy(c -> assertThat(c.length()).isBetween(40, 400))
                     .first().asString().startsWith("Il contratto si rinnova tacitamente");
-            assertThat(clauses).allSatisfy(c -> assertThat(c.length()).isBetween(40, 400));
         }
 
         @Test

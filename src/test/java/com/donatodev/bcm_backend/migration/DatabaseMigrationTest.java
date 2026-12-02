@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -19,7 +22,9 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.MigrationVersion;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.flywaydb.core.api.output.MigrateResult;
 import org.mockito.MockedStatic;
 
@@ -87,6 +92,32 @@ class DatabaseMigrationTest {
         assertThat(printed.toString(StandardCharsets.UTF_8))
                 .contains("Schema migrations: 2 applied, schema at version 74")
                 .contains("Schema migrations: 0 applied, schema at version unchanged");
+    }
+
+    @Test
+    @DisplayName("migrates with production's settings: no baseline, every migration validated, in order")
+    void migratesWithProductionSettings() {
+        FluentConfiguration config = mock(FluentConfiguration.class, RETURNS_SELF);
+        Flyway flyway = mock(Flyway.class);
+        MigrateResult result = mock(MigrateResult.class);
+        when(config.load()).thenReturn(flyway);
+        when(flyway.migrate()).thenReturn(result);
+        Map<String, String> env = Map.of(
+                "DB_URL", "jdbc:mysql://db.example/bcm",
+                "DB_USERNAME", "test-migrate-user",
+                "DB_PASSWORD", "test-migrate-password");
+
+        try (MockedStatic<Flyway> flywayStatic = mockStatic(Flyway.class)) {
+            flywayStatic.when(Flyway::configure).thenReturn(config);
+
+            assertThat(DatabaseMigration.migrate(env)).isSameAs(result);
+        }
+
+        verify(config).dataSource("jdbc:mysql://db.example/bcm", "test-migrate-user", "test-migrate-password");
+        verify(config).locations(DatabaseMigration.LOCATION);
+        verify(config).baselineOnMigrate(false);
+        verify(config).validateOnMigrate(true);
+        verify(config).outOfOrder(false);
     }
 
     @Test
