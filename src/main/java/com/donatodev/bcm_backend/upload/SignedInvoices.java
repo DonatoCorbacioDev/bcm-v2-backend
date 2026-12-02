@@ -40,8 +40,9 @@ public final class SignedInvoices {
         try {
             CMSTypedData content = new CMSSignedData(der(p7m)).getSignedContent();
             // No content: a detached signature, the invoice is not in the file.
-            if (content != null && content.getContent() instanceof byte[] inside) {
-                xml = inside;
+            // Parsed from bytes, the content is always a byte array; a wrong type would end below as unreadable.
+            if (content != null) {
+                xml = (byte[]) content.getContent();
             }
         } catch (CMSException | RuntimeException e) {
             // Whatever the library says about a broken file, the user reads one plain sentence.

@@ -183,4 +183,24 @@ class InvoiceBatchChecksTest {
                 .isNotEqualTo("a.xml")
                 .hasToString("BatchFile[a.xml, " + XML.length + " bytes]");
     }
+
+    @Test
+    @DisplayName("no list, a missing file or a file without a name: refused, never a crash")
+    void refusesMissingFiles() {
+        assertThatThrownBy(() -> checks.invoiceBatch(null)).hasMessage("Nessun file da caricare");
+
+        List<MultipartFile> withAHole = java.util.Arrays.asList((MultipartFile) null);
+        assertThatThrownBy(() -> checks.invoiceBatch(withAHole)).hasMessageContaining("Carica file .zip, .xml o .p7m");
+
+        MultipartFile nameless = mock(MultipartFile.class);
+        when(nameless.getOriginalFilename()).thenReturn(null);
+        assertThatThrownBy(() -> checks.invoiceBatch(List.of(nameless))).hasMessageContaining("Carica file .zip, .xml o .p7m");
+    }
+
+    @Test
+    @DisplayName("an invoice with no name is read as plain XML, and a missing upload is refused")
+    void namelessInvoice() {
+        assertThat(checks.fatturaPaContent(null, XML)).isEqualTo(XML);
+        assertThatThrownBy(() -> checks.fatturaPa(null)).isInstanceOf(IllegalArgumentException.class);
+    }
 }

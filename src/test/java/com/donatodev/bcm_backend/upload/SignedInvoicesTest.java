@@ -63,4 +63,12 @@ class SignedInvoicesTest {
         assertThatThrownBy(() -> SignedInvoices.unwrap(p7m, 10))
                 .hasMessage("La fattura dentro il file firmato è troppo grande");
     }
+
+    @Test
+    @DisplayName("a signed file whose invoice is empty is as unreadable as a broken one")
+    void refusesEmptyContent() throws Exception {
+        byte[] empty = SignedXml.p7m(new byte[0], true);
+
+        assertThatThrownBy(() -> SignedInvoices.unwrap(empty, 1_000_000)).hasMessage(SignedInvoices.UNREADABLE);
+    }
 }

@@ -284,8 +284,10 @@ public class JwtUtils {
             final String username = getUsernameFromJwtToken(token);
             return username.equals(userDetails.getUsername()) && !isTokenExpired(token)
                     && hasAudience(token, AUDIENCE_API)
-                    && issuedToSameAccount(token, userDetails)
-                    && !issuedBeforeCredentialsChanged(token, userDetails);
+                    // Only BCM's own principal carries the account id and the credentials' change time.
+                    && userDetails instanceof AuthenticatedUser user
+                    && issuedToSameAccount(token, user)
+                    && !issuedBeforeCredentialsChanged(token, user);
         } catch (JwtException | IllegalArgumentException e) {
             return false;
         }
@@ -307,8 +309,8 @@ public class JwtUtils {
      * {@code uid} (issued before 2026-11-24) is refused, and the browser renews
      * it with the refresh token.
      */
-    private boolean issuedToSameAccount(String token, UserDetails userDetails) {
-        if (!(userDetails instanceof AuthenticatedUser user) || user.getUserId() == null) {
+    private boolean issuedToSameAccount(String token, AuthenticatedUser user) {
+        if (user.getUserId() == null) {
             return false;
         }
         Object uid = getClaimFromToken(token, claims -> claims.get(CLAIM_USER_ID));
@@ -321,12 +323,13 @@ public class JwtUtils {
      * Compared in whole seconds, like the {@code iat} claim, so the token issued
      * right after the change, in the same second, is still accepted.
      */
-    private boolean issuedBeforeCredentialsChanged(String token, UserDetails userDetails) {
-        if (!(userDetails instanceof AuthenticatedUser user) || user.getCredentialsChangedAt() == null) {
+    private boolean issuedBeforeCredentialsChanged(String token, AuthenticatedUser user) {
+        if (user.getCredentialsChangedAt() == null) {
             return false;
         }
+        // Never null: a token without "iat" is refused while it is read (requireClaim).
         java.util.Date issuedAt = getClaimFromToken(token, Claims::getIssuedAt);
-        return issuedAt == null || issuedAt.toInstant().getEpochSecond() < user.getCredentialsChangedAt();
+        return issuedAt.toInstant().getEpochSecond() < user.getCredentialsChangedAt();
     }
 
     private boolean isTokenExpired(String token) {
