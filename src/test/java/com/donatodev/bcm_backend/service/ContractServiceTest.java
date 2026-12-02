@@ -2558,4 +2558,23 @@ class ContractServiceTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("an end before the start is refused; a missing date or no contract at all is left to the other checks")
+    void endNotBeforeStart() {
+        java.time.LocalDate jan = LocalDate.of(2027, Month.JANUARY, 1);
+        java.time.LocalDate dec = LocalDate.of(2027, Month.DECEMBER, 31);
+        ContractDTO backwards = dates(dec, jan);
+
+        assertThrows(IllegalArgumentException.class, () -> ContractService.requireEndNotBeforeStart(backwards));
+        assertDoesNotThrow(() -> ContractService.requireEndNotBeforeStart(dates(jan, dec)));
+        assertDoesNotThrow(() -> ContractService.requireEndNotBeforeStart(dates(null, dec)));
+        assertDoesNotThrow(() -> ContractService.requireEndNotBeforeStart(dates(jan, null)));
+        assertDoesNotThrow(() -> ContractService.requireEndNotBeforeStart(null));
+    }
+
+    private static ContractDTO dates(LocalDate start, LocalDate end) {
+        return new ContractDTO(uid(1), uid(1), null, "C-1", null, null, ContractStatus.ACTIVE, start, end,
+                uid(1), uid(1), null, null, null, null);
+    }
 }

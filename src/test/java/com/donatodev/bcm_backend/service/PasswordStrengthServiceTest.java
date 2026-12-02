@@ -120,4 +120,14 @@ class PasswordStrengthServiceTest {
         };
         assertThatThrownBy(() -> PasswordStrengthService.read(broken)).isInstanceOf(java.io.UncheckedIOException.class);
     }
+
+    @Test
+    @DisplayName("without a public demo account configured, and with no context words, only the username counts")
+    void noDemoAccountAndNoContext() {
+        PasswordStrengthService plain = new PasswordStrengthService(pwned, null);
+        assertThatCode(() -> plain.require("Faro-Mareggiata-58", "anna")).doesNotThrowAnyException();
+
+        org.assertj.core.api.Assertions.assertThat(
+                PasswordStrengthService.containsAccountWord("annarossi-2026", "anna", (String[]) null)).isTrue();
+    }
 }

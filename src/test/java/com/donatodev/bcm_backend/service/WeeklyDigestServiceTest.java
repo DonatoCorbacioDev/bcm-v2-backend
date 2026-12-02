@@ -533,5 +533,27 @@ class WeeklyDigestServiceTest {
             assertThat(weeklyDigestService.sendDigestForOrg(o)).isZero();
             verify(emailService, never()).sendEmail(any(), any(), any());
         }
+
+        @Test
+        @DisplayName("leaves out contracts that do not renew by themselves, and gives a responsabile none of the unassigned ones")
+        void plainAndUnassignedContracts() {
+            Organization o = org(uid(12));
+            LocalDate today = LocalDate.now();
+            Contracts plain = contract("PLAIN", "Rossi", today.plusDays(200));
+            Contracts unassigned = tacit("NOBODY", today.plusDays(19), 10);
+            when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, uid(12)))
+                    .thenReturn(List.of(plain, unassigned));
+            when(contractsRepository.findExpiringContractsByOrg(today, today.plusDays(30), uid(12))).thenReturn(List.of());
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(12), "ADMIN")).thenReturn(List.of());
+            Managers giorgio = new Managers();
+            giorgio.setId(uid(41));
+            giorgio.setEmail("giorgio@acme.example");
+            Users giorgioUser = new Users();
+            giorgioUser.setManager(giorgio);
+            when(usersRepository.findByOrganizationIdAndRoleRole(uid(12), "MANAGER")).thenReturn(List.of(giorgioUser));
+
+            assertThat(weeklyDigestService.sendDigestForOrg(o)).isZero();
+            verify(emailService, never()).sendEmail(any(), any(), any());
+        }
     }
 }

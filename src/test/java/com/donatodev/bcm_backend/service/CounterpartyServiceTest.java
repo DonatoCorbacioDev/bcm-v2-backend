@@ -728,4 +728,11 @@ class CounterpartyServiceTest {
             verify(auditLogService, never()).save(any(), any(), any(), any(), any(), any());
         }
     }
+
+    @Test
+    @DisplayName("without a signed-in user nobody is an administrator")
+    void noSessionIsNotAdmin() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        org.assertj.core.api.Assertions.assertThat(CounterpartyService.callerIsAdmin()).isFalse();
+    }
 }

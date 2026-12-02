@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -119,5 +120,15 @@ class ReauthenticationServiceTest {
     void cleanSuccessSavesNothing() {
         assertThat(service.confirm(PASSWORD, null)).isEqualTo("test-reauth-token");
         verify(users, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("outside a web request (a scheduled job) there is no confirmation to find: refused with a 428")
+    void outsideARequestIsRefused() {
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+
+        assertThatThrownBy(service::require)
+                .isInstanceOf(com.donatodev.bcm_backend.exception.ReauthenticationRequiredException.class);
+        verify(jwt).isReauthTokenFor(isNull(), any(), any());
     }
 }

@@ -146,7 +146,7 @@ public class CounterpartyService {
     }
 
     /** The role loaded from the database for this request (CustomUserDetailsService). */
-    private static boolean callerIsAdmin() {
+    static boolean callerIsAdmin() {
         org.springframework.security.core.Authentication auth =
                 org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));

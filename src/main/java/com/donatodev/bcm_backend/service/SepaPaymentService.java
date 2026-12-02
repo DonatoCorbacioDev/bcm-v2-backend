@@ -256,7 +256,7 @@ public class SepaPaymentService {
     }
 
     /** The role loaded from the database for this request (CustomUserDetailsService). */
-    private static boolean callerIsAdmin() {
+    static boolean callerIsAdmin() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         return auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));

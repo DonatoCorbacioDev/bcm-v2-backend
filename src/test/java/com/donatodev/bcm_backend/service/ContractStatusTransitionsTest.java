@@ -83,4 +83,12 @@ class ContractStatusTransitionsTest {
         assertThatCode(() -> ContractStatusTransitions.requireAllowed(null, ContractStatus.ACTIVE, null, TODAY))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    void anEditThatSetsNoStatusIsNotAMove() {
+        assertThatCode(() -> ContractStatusTransitions.requireAllowed(ContractStatus.CANCELLED, null, null, TODAY))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> ContractStatusTransitions.requireAllowed(null, ContractStatus.ACTIVE, null, TODAY))
+                .doesNotThrowAnyException();
+    }
 }

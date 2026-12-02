@@ -220,4 +220,11 @@ class TotpEncryptionServiceTest {
             assertThrows(IllegalStateException.class, () -> legacyOnly(JWT_SECRET));
         }
     }
+
+    @Test
+    @DisplayName("nothing to re-encrypt without the dedicated key, or without a stored value")
+    void nothingToReEncrypt() {
+        assertThat(legacyOnly(JWT_SECRET).needsReEncryption("anything")).isFalse();
+        assertThat(withKey().needsReEncryption(null)).isFalse();
+    }
 }

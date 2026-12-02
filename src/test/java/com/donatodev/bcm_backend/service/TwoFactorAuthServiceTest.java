@@ -551,6 +551,17 @@ class TwoFactorAuthServiceTest {
         }
 
         @Test
+        @DisplayName("a code of a later time step than the last one used is accepted")
+        void laterStepAccepted() throws Exception {
+            String secret = TotpUtil.generateSecret();
+            Users user = withTwoFactor(secret);
+            long now = Instant.now().getEpochSecond() / 30;
+            user.setTotpLastUsedStep(now - 2);
+
+            assertTrue(twoFactorAuthService.verifyCurrentCode(user, codeAt(secret, now)));
+        }
+
+        @Test
         @DisplayName("an unused recovery code is accepted and spent")
         void recoveryCodeIsSpent() {
             Users user = withTwoFactor(TotpUtil.generateSecret());

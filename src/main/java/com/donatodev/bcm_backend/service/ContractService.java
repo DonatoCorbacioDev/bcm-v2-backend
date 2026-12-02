@@ -214,7 +214,7 @@ public class ContractService {
      * Sheet, business rules): checked here so the form, a template and the
      * CSV import, which all come through this service, are refused alike.
      */
-    private static void requireEndNotBeforeStart(ContractDTO contractDTO) {
+    static void requireEndNotBeforeStart(ContractDTO contractDTO) {
         if (contractDTO != null && contractDTO.startDate() != null && contractDTO.endDate() != null
                 && contractDTO.endDate().isBefore(contractDTO.startDate())) {
             throw new IllegalArgumentException("La data di fine non può precedere la data di inizio");
