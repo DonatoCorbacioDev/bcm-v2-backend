@@ -15,6 +15,7 @@ import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.donatodev.bcm_backend.util.Generated;
 import com.donatodev.bcm_backend.exception.UnsafeFileException;
 import com.donatodev.bcm_backend.security.SecurityEvents;
 
@@ -117,18 +118,34 @@ public class UploadChecks {
     }
 
     private static Optional<PdfProblem> pdfStructure(byte[] bytes) {
-        try (PDDocument document = Loader.loadPDF(bytes)) {
+        try {
+            return inspectPdf(bytes);
+        } catch (InvalidPasswordException e) {
+            return Optional.of(new PdfProblem("password protected",
+                    "I PDF protetti da password non sono supportati", false));
+        } catch (IOException e) {
+            return Optional.of(new PdfProblem("unreadable", "Il file non è un PDF valido", false));
+        }
+    }
+
+    /** Looked at once open; an unreadable or locked file is reported by the caller. */
+    private static Optional<PdfProblem> inspectPdf(byte[] bytes) throws IOException {
+        return withPdf(bytes, document -> {
             if (document.getNumberOfPages() < 1) {
                 return Optional.of(new PdfProblem("no pages", "Il PDF non contiene pagine", false));
             }
             return PdfActiveContent.find(document).map(active -> new PdfProblem("active content: " + active,
                     "Il PDF contiene contenuti attivi (JavaScript, azioni automatiche "
                     + "o file incorporati) e non può essere caricato", true));
-        } catch (InvalidPasswordException e) {
-            return Optional.of(new PdfProblem("password protected",
-                    "I PDF protetti da password non sono supportati", false));
-        } catch (IOException e) {
-            return Optional.of(new PdfProblem("unreadable", "Il file non è un PDF valido", false));
+        });
+    }
+
+    // Only the opening and closing, as PdfBoxService.withDocument: @Generated leaves out of
+    // coverage the compiler's null check on the resource, which Loader.loadPDF never returns.
+    @Generated
+    private static <T> T withPdf(byte[] bytes, java.util.function.Function<PDDocument, T> action) throws IOException {
+        try (PDDocument document = Loader.loadPDF(bytes)) {
+            return action.apply(document);
         }
     }
 

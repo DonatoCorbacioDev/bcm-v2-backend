@@ -3,6 +3,7 @@ package com.donatodev.bcm_backend.upload;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,6 +36,7 @@ import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -679,6 +681,17 @@ class UploadChecksTest {
             return out.toByteArray();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    @DisplayName("an unexpected failure while looking inside a PDF closes it and is not taken for a verdict")
+    void unexpectedFailureInsideAPdf() {
+        byte[] pdf = com.donatodev.bcm_backend.support.TestUploads.pdf();
+        try (org.mockito.MockedStatic<PdfActiveContent> active = mockStatic(PdfActiveContent.class)) {
+            active.when(() -> PdfActiveContent.find(any())).thenThrow(new IllegalStateException("broken object"));
+
+            assertThatThrownBy(() -> checks.recheckPdf(pdf)).isInstanceOf(IllegalStateException.class);
         }
     }
 }

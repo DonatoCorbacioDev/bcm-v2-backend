@@ -321,6 +321,13 @@ class ContractTermsGuardsTest {
         }
 
         @Test
+        @DisplayName("blanks alone, with no box, make it a template too")
+        void blanksAloneMakeATemplate() {
+            assertThat(ContractTermsPassages.unfilledTemplate("Il contratto si rinnova salvo disdetta almeno ____ giorni prima."))
+                    .isTrue();
+        }
+
+        @Test
         @DisplayName("a box to tick near the renewal makes it a template")
         void boxMakesATemplate() {
             assertThat(ContractTermsPassages.unfilledTemplate("Rinnovo automatico: ☐ sì ☐ no")).isTrue();

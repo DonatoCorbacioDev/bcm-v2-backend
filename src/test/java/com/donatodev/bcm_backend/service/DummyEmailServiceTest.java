@@ -190,4 +190,10 @@ class DummyEmailServiceTest {
         com.donatodev.bcm_backend.support.LogLevels.silenced(DummyEmailService.class, () -> assertDoesNotThrow(()
                 -> dummyEmailService.sendInviteEmail("test@example.com", "http://invite-link", "Alfa Srl", "mario", 24)));
     }
+
+    @Test
+    @DisplayName("nothing to mask in no text")
+    void noTextToMask() {
+        org.assertj.core.api.Assertions.assertThat(DummyEmailService.withoutToken(null)).isNull();
+    }
 }

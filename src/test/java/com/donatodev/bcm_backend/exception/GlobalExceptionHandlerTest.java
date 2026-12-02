@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.donatodev.bcm_backend.security.SecurityConfig;
@@ -489,5 +491,52 @@ class GlobalExceptionHandlerTest {
 
         assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
         assertEquals(StaleDataException.MESSAGE, response.getBody().message());
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("a database's 'null not allowed' in any wording is a missing field, 400")
+    void nullNotAllowed() {
+        ResponseEntity<ApiErrorResponse> response = new GlobalExceptionHandler().handleDataIntegrityViolation(
+                new org.springframework.dao.DataIntegrityViolationException("x",
+                        new IllegalStateException("Value NULL not allowed")));
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertEquals("Manca un campo obbligatorio", response.getBody().message());
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("our own message reaches the client only when there is one; no stack trace counts as not ours")
+    void ownMessageEdges() {
+        IllegalStateException ownWithoutText = new IllegalStateException();
+        ownWithoutText.setStackTrace(new StackTraceElement[] {
+                new StackTraceElement("com.donatodev.bcm_backend.service.X", "m", "X.java", 1)});
+        IllegalStateException ownBlank = new IllegalStateException("  ");
+        ownBlank.setStackTrace(ownWithoutText.getStackTrace());
+        IllegalStateException noTrace = new IllegalStateException("Testo");
+        noTrace.setStackTrace(new StackTraceElement[0]);
+
+        org.assertj.core.api.Assertions.assertThat(GlobalExceptionHandler.ownMessage(ownWithoutText)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(GlobalExceptionHandler.ownMessage(ownBlank)).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(GlobalExceptionHandler.ownMessage(noTrace)).isEmpty();
+    }
+
+    @org.junit.jupiter.api.Test
+    @DisplayName("an invalid parameter is named when Spring knows its name, and said generically when not")
+    void parameterValidation() {
+        org.springframework.core.MethodParameter named = mock(org.springframework.core.MethodParameter.class);
+        when(named.getParameterName()).thenReturn("year");
+        org.springframework.validation.method.ParameterValidationResult result =
+                mock(org.springframework.validation.method.ParameterValidationResult.class);
+        when(result.getMethodParameter()).thenReturn(named);
+        org.springframework.web.method.annotation.HandlerMethodValidationException withName =
+                mock(org.springframework.web.method.annotation.HandlerMethodValidationException.class);
+        when(withName.getParameterValidationResults()).thenReturn(java.util.List.of(result));
+        org.springframework.web.method.annotation.HandlerMethodValidationException without =
+                mock(org.springframework.web.method.annotation.HandlerMethodValidationException.class);
+        when(without.getParameterValidationResults()).thenReturn(java.util.List.of());
+
+        GlobalExceptionHandler handler = new GlobalExceptionHandler();
+        assertEquals("Parametro non valido: year", handler.handleParameterValidation(withName).getBody().message());
+        assertEquals("Parametro non valido", handler.handleParameterValidation(without).getBody().message());
     }
 }

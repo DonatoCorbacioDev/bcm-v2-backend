@@ -227,4 +227,13 @@ class TotpEncryptionServiceTest {
         assertThat(legacyOnly(JWT_SECRET).needsReEncryption("anything")).isFalse();
         assertThat(withKey().needsReEncryption(null)).isFalse();
     }
+
+    @Test
+    @DisplayName("no dedicated key configured at all (not even blank): the legacy key is used")
+    void noDedicatedKeyAtAll() {
+        TotpEncryptionService service = new TotpEncryptionService(null, JWT_SECRET, null);
+
+        assertThat(service.hasDedicatedKey()).isFalse();
+        assertThat(service.decrypt(service.encrypt(PLAIN))).isEqualTo(PLAIN);
+    }
 }
