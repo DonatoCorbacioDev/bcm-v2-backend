@@ -24,8 +24,13 @@ WORKDIR /app
 # Tesseract OCR engine, used as a fallback for scanned PDFs with no text layer
 RUN apk upgrade --no-cache && apk add --no-cache tesseract-ocr tesseract-ocr-data-ita
 
-# Create non-root user for security
-RUN addgroup -S spring && adduser -S spring -G spring
+# Create non-root user for security, with fixed ids: the uploads volume keeps
+# its files' owner from one image to the next, so the user must keep its ids
+# too. Picked by the system, they moved when BusyBox 1.37.0-r32 added the
+# klogd user (100:101) and the backend lost access to every stored file
+# (2026-12-03). If a package ever takes these ids, the build fails here
+# instead of the uploads failing in production.
+RUN addgroup -S -g 102 spring && adduser -S -u 101 -G spring spring
 
 # /app/uploads is normally a named volume (contract documents, invoices -
 # see UPLOAD_DIR). Docker seeds a fresh volume's ownership from whatever
