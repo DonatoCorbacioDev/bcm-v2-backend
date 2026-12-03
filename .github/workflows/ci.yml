@@ -68,7 +68,11 @@ jobs:
             sbom /sbom/application.cdx.json \
             --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress
 
+      # Not on Dependabot's runs: GitHub gives them no repository secrets (so
+      # no SONAR_TOKEN, and SonarCloud answers "Not authorized"), on purpose, as
+      # they run a dependency's new code. The update is analysed once merged.
       - name: SonarCloud analysis
+        if: github.actor != 'dependabot[bot]'
         run: |
           ./mvnw sonar:sonar --batch-mode -P test \
             -Dsonar.projectKey=DonatoCorbacioDev_bcm-v2-backend \
