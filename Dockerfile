@@ -19,8 +19,10 @@ FROM eclipse-temurin:25-jre-alpine
 
 WORKDIR /app
 
+# Alpine's fixes first: the base image is rebuilt only now and then, and the
+# image scan found fixed OpenSSL and BusyBox vulnerabilities in it (2026-12-02).
 # Tesseract OCR engine, used as a fallback for scanned PDFs with no text layer
-RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-ita
+RUN apk upgrade --no-cache && apk add --no-cache tesseract-ocr tesseract-ocr-data-ita
 
 # Create non-root user for security
 RUN addgroup -S spring && adduser -S spring -G spring
