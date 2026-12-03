@@ -68,6 +68,10 @@ jobs:
               # BCrypt hashes. Reviewed 2026-11-24.
               ("java/potentially-weak-cryptographic-algorithm",
                "src/main/java/com/donatodev/bcm_backend/security/PwnedPasswordsClient.java"),
+              # Its test names "SHA-1" only to make it unavailable and check
+              # that nothing is sent then (sha1Unavailable). Reviewed 2026-12-03.
+              ("java/potentially-weak-cryptographic-algorithm",
+               "src/test/java/com/donatodev/bcm_backend/security/PwnedPasswordsClientTest.java"),
           }
           serious = []
           for sarif in pathlib.Path(sys.argv[1]).glob("*.sarif"):
