@@ -66,8 +66,10 @@ public class PublicDemoGuard implements HandlerInterceptor {
         return matches(readOnlyUsername, username);
     }
 
+    /** Always lets the request on: a refusal is thrown, so the error handler answers 403 with the message. */
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+    public boolean preHandle( // NOSONAR java:S3516 a refusal is an exception, never false
+HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!(handler instanceof HandlerMethod method)) {
             return true;
         }
