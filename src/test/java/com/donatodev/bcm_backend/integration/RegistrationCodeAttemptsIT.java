@@ -25,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.donatodev.bcm_backend.config.LegalTerms;
 import com.donatodev.bcm_backend.dto.RequestOrigin;
 import com.donatodev.bcm_backend.entity.PendingRegistration;
 import com.donatodev.bcm_backend.exception.RegistrationCodeException;
@@ -60,7 +61,7 @@ class RegistrationCodeAttemptsIT extends AbstractMySQLIntegrationTest {
                 .publicId(publicId).organizationName("Guessed Srl")
                 .adminFirstName("A").adminLastName("B").adminEmail(publicId + "@example.com")
                 .adminUsername("guess-" + publicId.substring(0, 8)).passwordHash("not-a-real-hash")
-                .termsVersion("2026-10-28")
+                .termsVersion(LegalTerms.CURRENT_VERSION)
                 // No code hashes to this: every guess below is wrong.
                 .codeHash("0".repeat(64))
                 .codeSentAt(now).expiresAt(now.plusMinutes(15))

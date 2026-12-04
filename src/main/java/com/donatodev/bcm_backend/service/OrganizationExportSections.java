@@ -15,6 +15,7 @@ import org.springframework.stereotype.Component;
 import com.donatodev.bcm_backend.dto.export.AuditLogExportDTO;
 import com.donatodev.bcm_backend.dto.export.BudgetExportDTO;
 import com.donatodev.bcm_backend.dto.export.BusinessAreaExportDTO;
+import com.donatodev.bcm_backend.dto.export.AiTermsReadingExportDTO;
 import com.donatodev.bcm_backend.dto.export.ContractDocumentExportDTO;
 import com.donatodev.bcm_backend.dto.export.ContractExportDTO;
 import com.donatodev.bcm_backend.dto.export.ContractHistoryExportDTO;
@@ -33,6 +34,7 @@ import com.donatodev.bcm_backend.dto.export.RiskFeedbackExportDTO;
 import com.donatodev.bcm_backend.dto.export.SepaPaymentBatchExportDTO;
 import com.donatodev.bcm_backend.dto.export.TermsAcceptanceExportDTO;
 import com.donatodev.bcm_backend.dto.export.UserExportDTO;
+import com.donatodev.bcm_backend.entity.ContractTermsAnalysis;
 import com.donatodev.bcm_backend.entity.MlResultCache;
 import com.donatodev.bcm_backend.repository.AuditLogRepository;
 import com.donatodev.bcm_backend.repository.BudgetRepository;
@@ -48,6 +50,7 @@ import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialTypesRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.repository.ManagersRepository;
+import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.repository.MlResultCacheRepository;
 import com.donatodev.bcm_backend.repository.NotificationRepository;
 import com.donatodev.bcm_backend.repository.RiskFeedbackRepository;
@@ -96,6 +99,7 @@ public class OrganizationExportSections {
     private final ContractTemplateRepository contractTemplateRepository;
     private final RiskFeedbackRepository riskFeedbackRepository;
     private final MlResultCacheRepository mlResultCacheRepository;
+    private final ContractTermsAnalysisRepository termsAnalysisRepository;
     private final NotificationRepository notificationRepository;
     private final AuditLogRepository auditLogRepository;
     private final TermsAcceptanceRepository termsAcceptanceRepository;
@@ -145,6 +149,8 @@ public class OrganizationExportSections {
                         RiskFeedbackExportDTO::from)),
                 section("data/ml_analyses.json", orgId -> map(
                         mlResultCacheRepository.findAllByOrgId(orgId), this::toMlResult)),
+                section("data/ai_terms_readings.json", orgId -> map(
+                        termsAnalysisRepository.findAllByOrgIdOrderByRequestedAtAsc(orgId), this::toAiTermsReading)),
                 section("data/notifications.json", orgId -> map(
                         notificationRepository.findAllByOrgId(orgId), NotificationExportDTO::from)),
                 section("data/audit_logs.json", orgId -> map(
@@ -175,17 +181,28 @@ public class OrganizationExportSections {
         return rows.stream().map(toDto).toList();
     }
 
+    private AiTermsReadingExportDTO toAiTermsReading(ContractTermsAnalysis a) {
+        return new AiTermsReadingExportDTO(a.getId(), a.getDocumentId(), AiTermsReadingExportDTO.ORIGIN,
+                a.getModel(), a.getStatus().name(), json(a.getResultJson()), a.getRequestedAt(), a.getFinishedAt());
+    }
+
     /**
      * The cached result is stored as a JSON string. If one ever fails to parse
      * it is exported as plain text rather than failing the whole export.
      */
     private MlResultExportDTO toMlResult(MlResultCache entry) {
-        JsonNode result;
-        try {
-            result = objectMapper.readTree(entry.getJsonResult());
-        } catch (JacksonException e) {
-            result = StringNode.valueOf(entry.getJsonResult());
+        return new MlResultExportDTO(entry.getCacheKey(), json(entry.getJsonResult()), entry.getComputedAt());
+    }
+
+    /** A stored JSON string as JSON; as plain text if it does not parse, null if there is none. */
+    private JsonNode json(String stored) {
+        if (stored == null) {
+            return null;
         }
-        return new MlResultExportDTO(entry.getCacheKey(), result, entry.getComputedAt());
+        try {
+            return objectMapper.readTree(stored);
+        } catch (JacksonException e) {
+            return StringNode.valueOf(stored);
+        }
     }
 }

@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.controller;
 
 import com.donatodev.bcm_backend.security.CostlyOperation;
+import com.donatodev.bcm_backend.security.ExperimentalAi;
 import com.donatodev.bcm_backend.security.DisabledInPublicDemo;
 import java.util.UUID;
 import java.io.IOException;
@@ -134,6 +135,7 @@ public class ContractDocumentController {
 
     @PostMapping("/{documentId}/analyze-clause-risk")
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
+    @ExperimentalAi
     @CostlyOperation(CostlyOperation.Cost.LLM)
     public ResponseEntity<String> analyzeClauseRisk(
             @PathVariable UUID contractId,

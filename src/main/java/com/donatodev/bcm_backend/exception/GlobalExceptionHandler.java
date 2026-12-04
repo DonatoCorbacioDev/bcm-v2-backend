@@ -168,6 +168,12 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
+    /** An AI endpoint switched off on this server (see ExperimentalAiGate). */
+    @ExceptionHandler(FeatureNotAvailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleFeatureNotAvailable(FeatureNotAvailableException ex) {
+        return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
     @ExceptionHandler(SemanticSearchUnavailableException.class)
     public ResponseEntity<ApiErrorResponse> handleSemanticSearchUnavailable(SemanticSearchUnavailableException ex) {
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, "Ricerca semantica temporaneamente non disponibile");

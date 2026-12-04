@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.controller;
 
 import com.donatodev.bcm_backend.security.CostlyOperation;
+import com.donatodev.bcm_backend.security.ExperimentalAi;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
@@ -39,6 +40,7 @@ public class SemanticSearchController {
 
     @AllowedInReadOnlyDemo
     @PostMapping("/semantic")
+    @ExperimentalAi
     @PreAuthorize("hasAnyRole('ADMIN','MANAGER')")
     @CostlyOperation(CostlyOperation.Cost.HEAVY)
     public ResponseEntity<List<SemanticSearchResultDTO>> semanticSearch(

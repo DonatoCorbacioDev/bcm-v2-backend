@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Month;
@@ -59,6 +60,7 @@ import com.donatodev.bcm_backend.entity.FinancialTypes;
 import com.donatodev.bcm_backend.entity.FinancialValues;
 import com.donatodev.bcm_backend.entity.InvoiceLineItem;
 import com.donatodev.bcm_backend.entity.Managers;
+import com.donatodev.bcm_backend.entity.ContractTermsAnalysis;
 import com.donatodev.bcm_backend.entity.MlResultCache;
 import com.donatodev.bcm_backend.entity.Notification;
 import com.donatodev.bcm_backend.entity.Organization;
@@ -84,6 +86,7 @@ import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialTypesRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.repository.ManagersRepository;
+import com.donatodev.bcm_backend.repository.ContractTermsAnalysisRepository;
 import com.donatodev.bcm_backend.repository.MlResultCacheRepository;
 import com.donatodev.bcm_backend.repository.NotificationRepository;
 import com.donatodev.bcm_backend.repository.OrganizationRepository;
@@ -112,7 +115,7 @@ class OrganizationExportControllerTest {
             "data/contract_workflow_events.json", "data/financial_values.json", "data/budgets.json",
             "data/contract_documents.json", "data/electronic_invoices.json",
             "data/sepa_payment_batches.json", "data/contract_templates.json", "data/risk_feedback.json",
-            "data/ml_analyses.json", "data/notifications.json", "data/audit_logs.json",
+            "data/ml_analyses.json", "data/ai_terms_readings.json", "data/notifications.json", "data/audit_logs.json",
             "data/terms_acceptances.json");
 
     @Autowired private MockMvc mockMvc;
@@ -139,6 +142,7 @@ class OrganizationExportControllerTest {
     @Autowired private ContractTemplateRepository contractTemplateRepository;
     @Autowired private RiskFeedbackRepository riskFeedbackRepository;
     @Autowired private MlResultCacheRepository mlResultCacheRepository;
+    @Autowired private ContractTermsAnalysisRepository termsAnalysisRepository;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private TermsAcceptanceRepository termsAcceptanceRepository;
     @Autowired private LocalStorageService storageService;
@@ -156,6 +160,7 @@ class OrganizationExportControllerTest {
         // Tables TestDataCleaner doesn't know, in foreign-key order around it.
         notificationRepository.deleteAll();
         electronicInvoiceRepository.deleteAll();
+        termsAnalysisRepository.deleteAll();
         contractDocumentRepository.deleteAll();
         testDataCleaner.clean();
         counterpartiesRepository.deleteAll();
@@ -205,9 +210,12 @@ class OrganizationExportControllerTest {
                 .contract(contract).organization(o).build());
         budgetRepository.save(Budget.builder().organization(org).businessArea(area).category(FinancialCategory.REVENUE)
                 .year(2026).targetAmount(1000).organization(o).build());
-        contractDocumentRepository.save(ContractDocument.builder().contract(contract).orgId(o.getId())
-                .storagePath(marker + "/doc.pdf").fileName(marker + "-doc.pdf").fileSize(10L)
+        ContractDocument document = contractDocumentRepository.save(ContractDocument.builder().contract(contract)
+                .orgId(o.getId()).storagePath(marker + "/doc.pdf").fileName(marker + "-doc.pdf").fileSize(10L)
                 .contentType("application/pdf").versionNumber(1).embedding("[0.1,0.2]").build());
+        termsAnalysisRepository.save(ContractTermsAnalysis.builder().orgId(o.getId()).documentId(document.getId())
+                .textSha256("0".repeat(64)).status(ContractTermsAnalysis.Status.DONE).model("qwen3:4b")
+                .resultJson("{\"label\":\"" + marker + "\"}").requestedAt(Instant.now()).build());
         SepaPaymentBatch batch = sepaPaymentBatchRepository.save(SepaPaymentBatch.builder()
                 .contract(contract).orgId(o.getId()).messageId(marker + "-MSG")
                 .executionDate(LocalDate.of(2026, Month.FEBRUARY, 1)).totalAmount(BigDecimal.TEN).currency("EUR")
@@ -443,6 +451,14 @@ class OrganizationExportControllerTest {
 
         JsonNode analysis = objectMapper.readTree(entries.get("data/ml_analyses.json")).get(0);
         assertThat(analysis.get("result").get("label").asText()).isEqualTo("ours");
+
+        // The AI's readings say they were proposals, next to the document they were made on.
+        JsonNode reading = objectMapper.readTree(entries.get("data/ai_terms_readings.json")).get(0);
+        assertThat(reading.get("origin").asText()).startsWith("Proposto dall'AI");
+        assertThat(reading.get("model").asText()).isEqualTo("qwen3:4b");
+        assertThat(reading.get("result").get("label").asText()).isEqualTo("ours");
+        JsonNode document = objectMapper.readTree(entries.get("data/contract_documents.json")).get(0);
+        assertThat(reading.get("documentId").asText()).isEqualTo(document.get("id").asText());
     }
 
     @Test

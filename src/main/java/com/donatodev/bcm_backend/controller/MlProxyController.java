@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.donatodev.bcm_backend.dto.AskAgentRequest;
+import com.donatodev.bcm_backend.security.ExperimentalAi;
 import com.donatodev.bcm_backend.service.MlProxyService;
 
 import jakarta.validation.Valid;
@@ -25,6 +26,7 @@ import jakarta.validation.Valid;
  * directly, so every request is authenticated and tenant-scoped.
  */
 @RestController
+@ExperimentalAi
 public class MlProxyController {
 
     private final MlProxyService mlProxyService;
