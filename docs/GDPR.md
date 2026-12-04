@@ -5,7 +5,9 @@ tra varie sessioni di sviluppo. Riflette lo stato del codice come verificato il
 2026-07-16, con un controllo di dettaglio aggiuntivo su log, email ed export
 il 2026-09-30 (sezioni 2 e 5, gap in fondo alla sezione 9), e con due di quei
 gap chiusi il 2026-10-01 (controllo IBAN verificato + retention file SEPA,
-sezioni 5 e 9) — non è una dichiarazione aspirazionale, va aggiornato ogni
+sezioni 5 e 9), e riallineato al codice e all'Informativa pubblica il
+2026-12-04 (mascheramento IBAN, export ZIP, cancellazione self-service,
+contratto art. 28 nei Termini, conservazione di log e backup) — non è una dichiarazione aspirazionale, va aggiornato ogni
 volta che cambia un controllo. Non sostituisce una consulenza legale: è la
 base tecnica su cui un legale può lavorare, non il documento finale.
 
@@ -16,9 +18,18 @@ del ciclo di vita dei contratti aziendali (scadenze, valori finanziari,
 documenti, fatture, pagamenti SEPA, analisi del rischio contrattuale).
 
 Ogni organizzazione che usa BCM è **titolare autonoma** dei propri dati
-(contratti, controparti, dipendenti). Chi opera/distribuisce BCM come
-software è **responsabile del trattamento** (data processor) per conto delle
-organizzazioni clienti.
+(contratti, controparti, dipendenti). Il fornitore, Donato Corbacio, è
+**responsabile del trattamento** (data processor) per conto delle
+organizzazioni clienti: la nomina e le clausole dell'art. 28.3 sono nella
+sezione 7 dei Termini di servizio (`/termini`), accettati alla registrazione.
+
+Per i dati che BCM tratta per conto proprio — registrazioni in attesa,
+prova di accettazione dei Termini, log di sicurezza, registro tecnico delle
+richieste e segnalazioni di attacchi — il fornitore è **titolare**, e
+l'Informativa (`/privacy`, sez. 1) lo indica con nome e contatto.
+
+Come responsabile, questo documento fa anche da registro delle categorie di
+attività trattate per conto dei clienti (art. 30.2).
 
 ## 2. Categorie di dati personali trattati
 
@@ -27,7 +38,7 @@ organizzazioni clienti.
 | Dati identificativi di dipendenti/responsabili (`managers`) | DB `bcm` | nome, cognome, email, telefono, reparto |
 | Credenziali utente (`users`) | DB `bcm` | username (email), hash bcrypt della password, secret TOTP cifrato AES-GCM |
 | Dati di controparti contrattuali | DB `bcm`, colonna `customer_name` su `contracts` | ragione sociale (raramente persona fisica) |
-| Coordinate bancarie | DB `bcm` (`organizations.iban`/`bic`, `electronic_invoices.supplier_iban`/`bic`) | IBAN/BIC dell'organizzazione titolare **e** del fornitore indicato in ogni fattura elettronica caricata — quest'ultimo può coincidere con una persona fisica se il fornitore è una ditta individuale, non è quindi sempre "dato di sola organizzazione" come indicato in precedenza. **Non è mai mascherato**: restituito per intero da `OrganizationDTO`/`ElectronicInvoiceDTO`, modificabile per intero, visualizzato per intero in `organization/page.tsx` e `InvoicesTab.tsx` |
+| Coordinate bancarie | DB `bcm` (`organizations.iban`/`bic`, `electronic_invoices.supplier_iban`/`bic`) | IBAN/BIC dell'organizzazione titolare **e** del fornitore indicato in ogni fattura elettronica caricata — quest'ultimo può coincidere con una persona fisica se il fornitore è una ditta individuale, non è quindi sempre "dato di sola organizzazione" come indicato in precedenza. **Mascherato in ogni risposta dell'API** (`IbanValidator.mask`, es. `IT...3456`): `OrganizationDTO`, `CounterpartyDTO` (`verifiedIban`, via `CounterpartyMapper`/`ContractMapper`), `ElectronicInvoiceDTO`; il registro attività ne riporta solo la forma mascherata. Per intero solo dove serve: file SEPA generati, export completo dell'organizzazione (copia dei dati del cliente) e il file XML originale della fattura |
 | Contenuto documenti contrattuali | Filesystem (`uploads/`), mai nel DB | testo libero nei PDF caricati dall'utente — può contenere qualunque dato personale il contratto stesso contenga |
 | File di pagamento SEPA generati | Filesystem, via `LocalStorageService.storeSepaPayment` (`SepaPaymentService`) | XML `pain.001.001.03` con IBAN/BIC del titolare e del fornitore incorporati in chiaro — vedi retention in sezione 5 |
 | Log applicativi | Tabella `audit_logs` (pulita) + log applicativo testuale (non filtrato) | `audit_logs`: azione, tipo entità, id entità, username, org id — **mai il corpo del documento o i valori modificati**. Il log applicativo testuale invece riporta in chiaro email/nome del responsabile in alcuni punti (`ContractSchedulerService`, `DummyEmailService`, `MonthlyReporter`) — non è un dato strutturato consultabile dall'interessato, ma resta un'esposizione da considerare per la retention dei log di sistema (oggi non coperta da `AuditLogRetentionService`, che riguarda solo `audit_logs`) |
@@ -72,6 +83,7 @@ autorizzati dai Termini di servizio (`/termini`, sez. 7):
 | Oracle Cloud Infrastructure, regione `eu-milan-1` | Hosting VM, database, upload, backup off-site (bucket `bcm-backups`, cancellazione automatica entro 10/35 giorni) | Tutti | **No** — Italia |
 | Brevo (Sendinblue SAS, Francia) | SMTP transazionale (`smtp-relay.brevo.com`), dominio `donatocorbacio.dev` autenticato DKIM/DMARC | Indirizzo destinatario, contenuto della notifica | **No** — UE |
 | Stripe (Stripe Payments Europe Ltd, Irlanda) | Abbonamenti e pagamenti, solo piani a pagamento (oggi solo sandbox) | Dati di fatturazione dell'organizzazione; carta gestita solo da Stripe | Possibile verso USA, con DPF/SCC di Stripe |
+| CrowdSec (CrowdSec SAS, Francia) | Titolare autonomo, non sotto-responsabile: rete di reputazione degli IP | Solo IP, tipo di attacco e ora degli indirizzi che attaccano; mai dati dei clienti | Possibile, con SCC di CrowdSec |
 
 Non ci sono chiamate a servizi SaaS terzi (nessun Textract, nessun Bedrock,
 nessuna AI di terze parti) — è stata una decisione esplicita del progetto
@@ -111,16 +123,27 @@ nessuna AI di terze parti) — è stata una decisione esplicita del progetto
   cancellazione self-service dell'organizzazione.
 - **Refresh token**: rotazione con rilevamento riuso, TTL configurato via
   JWT — vedi `docs/SECURITY.md`.
+- **Organizzazione chiusa**: dati esportabili per 30 giorni, poi cancellati
+  da `OrganizationPurgeService` (job giornaliero alle 2:00).
+- **Registro tecnico delle richieste e segnalazioni di attacchi** (server):
+  cancellati dopo 14 giorni. Copia cifrata off-site (`ops/backup/logs-offsite.sh`)
+  nel bucket `bcm-backups`, prefisso `logs/`, cancellata dopo 180 giorni dalla
+  regola di ciclo di vita del bucket (impostata dalla console OCI, non dal codice).
+- **Backup**: bucket `bcm-backups` (Oracle, Milano), `daily/` 10 giorni,
+  `weekly/` 35 giorni. Copia cifrata fuori Oracle sul computer del fornitore
+  (`ops/backup/fetch-copy.sh`, mensile, `KEEP=3`): un dato cancellato sparisce
+  anche da lì entro circa 3 mesi. Tutte le durate sono dichiarate nell'Informativa, sez. 5.
 
 ## 6. Diritti dell'interessato — cosa è già supportato
 
 | Diritto | Supporto attuale |
 |---|---|
-| Accesso | I dati sono consultabili dall'organizzazione titolare via UI/API — non c'è un self-service "esporta i miei dati" per il singolo utente |
+| Accesso | I dati sono consultabili dall'organizzazione titolare via UI/API; il singolo interessato passa dalla propria organizzazione (o scrive al fornitore, che inoltra e assiste) |
 | Rettifica | Sì, via UI (profilo utente, dati responsabile) |
-| Cancellazione | Sì per utenti/responsabili (vedi sopra), parziale per audit log (gap noto) |
-| Portabilità | Export Excel/PDF esiste per i contratti (funzione commerciale), non è pensato come export ex art. 20 |
+| Cancellazione | Sì per utenti/responsabili (vedi sopra) e per l'intera organizzazione, self-service dalla pagina Organizzazione (cancellazione dopo 30 giorni); audit log a 180 giorni |
+| Portabilità | Export ZIP completo dell'organizzazione (`GET /organizations/me/export`, solo ADMIN, Termini sez. 13, art. 20) |
 | Opposizione/limitazione | Non applicabile in modo specifico — da gestire manualmente lato titolare |
+| Reclamo | L'Informativa indica il diritto di reclamo al Garante (art. 77) |
 
 ## 7. Decisioni automatizzate (art. 22)
 
@@ -158,20 +181,16 @@ aperto, vedi sezione 9).
   - Nessuna DPIA (valutazione d'impatto) formale — probabilmente non
       obbligatoria per il volume/tipo di dati attuale, ma da valutare quando
       arriva il primo cliente reale.
-  - Nessun meccanismo self-service di "esporta i miei dati" per il singolo
-      interessato (oggi richiede intervento manuale del titolare).
-  - Il provider SMTP di produzione non è ancora scelto/documentato — va
-      indicato nel registro trattamenti reale una volta deciso.
-  - Nessun Data Processing Agreement (DPA) template pronto da far firmare
-      alle organizzazioni clienti quando BCM opera come responsabile del
-      trattamento per loro conto.
-  - **Nessun mascheramento dell'IBAN** in nessun punto del sistema (API,
-      frontend, export SEPA) — sempre restituito e visualizzato per intero,
-      sia per l'IBAN dell'organizzazione titolare sia per quello del
-      fornitore in fattura. Zero occorrenze di logica di masking/redazione
-      in tutto il codebase (verificato 2026-09-30) — **ancora aperto**,
-      distinto dal controllo di integrità sotto (uno impedisce di pagare un
-      IBAN sbagliato, l'altro limiterebbe chi può *vedere* l'IBAN giusto).
+  - Il purge della prova di accettazione dei Termini a 10 anni dalla fine
+      del rapporto non è implementato (nessuna riga lo raggiunge prima del 2036).
+  - ~~Export dei dati~~ — **chiuso**: export ZIP dell'organizzazione (sezione 6).
+      Per il singolo interessato resta la richiesta tramite la propria organizzazione.
+  - ~~Provider SMTP non scelto~~ — **chiuso**: Brevo (sezione 4).
+  - ~~Nessun DPA~~ — **chiuso**: nomina e clausole art. 28.3 nella sezione 7 dei
+      Termini, accettati con firma via codice email alla registrazione.
+  - ~~Nessun mascheramento dell'IBAN~~ — **chiuso**: mascherato in tutte le
+      risposte dell'API (sezione 2); per intero solo nei file SEPA, nell'export
+      completo e nell'XML originale della fattura.
   - ~~Nessuna retention per i file di pagamento SEPA~~ — **chiuso
       2026-10-01**: `SepaPaymentRetentionService`, purge dopo
       `SEPA_PAYMENT_RETENTION_DAYS` (default 730 giorni). Vedi sezione 5.
