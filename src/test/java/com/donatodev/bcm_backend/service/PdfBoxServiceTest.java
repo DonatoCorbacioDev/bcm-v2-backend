@@ -44,6 +44,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.text.PDFTextStripper;
 
 import com.donatodev.bcm_backend.dto.DocumentAnalysisDTO;
+import com.donatodev.bcm_backend.exception.OcrBusyException;
 
 @ExtendWith(MockitoExtension.class)
 class PdfBoxServiceTest {
@@ -357,13 +358,12 @@ class PdfBoxServiceTest {
         }
 
         @Test
-        @DisplayName("extractRawText: interrupted while waiting for an OCR slot, the document is kept without text")
+        @DisplayName("extractRawText: interrupted while waiting for an OCR slot, refuses instead of giving an empty text to store")
         void shouldGiveUpOcrWhenInterrupted() {
             Thread.currentThread().interrupt();
             try {
-                String result = pdfBoxService.extractRawText(scannedSinglePagePdf);
+                assertThrows(OcrBusyException.class, () -> pdfBoxService.extractRawText(scannedSinglePagePdf));
 
-                assertEquals("", result);
                 verify(ocrService, never()).extractText(any());
                 // The interruption is kept for whoever runs this thread.
                 assertTrue(Thread.currentThread().isInterrupted());

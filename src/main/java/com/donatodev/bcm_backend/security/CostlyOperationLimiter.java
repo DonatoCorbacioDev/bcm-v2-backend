@@ -51,17 +51,30 @@ public class CostlyOperationLimiter implements HandlerInterceptor {
             return true;
         }
         CostlyOperation costly = method.getMethodAnnotation(CostlyOperation.class);
-        String username = AuthenticatedUserUtils.getUsernameOrNull();
-        // Every costly endpoint requires a login: without one, Spring Security answers first.
-        if (costly == null || username == null) {
-            return true;
-        }
-        boolean llm = costly.value() == CostlyOperation.Cost.LLM;
-        String key = "rate-limit:cost:" + (llm ? "llm:" : "heavy:") + username;
-        if (!buckets.tryConsume(key, llm ? llmPerMinute : heavyPerMinute)) {
-            securityEvents.recordEvent(SecurityEvents.Type.COST_LIMITED, SecurityEvents.operation(method));
-            throw new TooManyRequestsException(MESSAGE);
+        if (costly != null) {
+            charge(costly.value(), SecurityEvents.operation(method));
         }
         return true;
+    }
+
+    /**
+     * Takes one call of {@code cost} from the signed-in user's budget, or
+     * refuses with a 429. For work a cheap endpoint only sometimes does, such
+     * as reading a document's text that was never extracted: the endpoint
+     * charges only when the work really runs. {@code operation} names it in
+     * the security log. Without a login there is no one to charge.
+     */
+    public void charge(CostlyOperation.Cost cost, String operation) {
+        String username = AuthenticatedUserUtils.getUsernameOrNull();
+        // Every costly endpoint requires a login: without one, Spring Security answers first.
+        if (username == null) {
+            return;
+        }
+        boolean llm = cost == CostlyOperation.Cost.LLM;
+        String key = "rate-limit:cost:" + (llm ? "llm:" : "heavy:") + username;
+        if (!buckets.tryConsume(key, llm ? llmPerMinute : heavyPerMinute)) {
+            securityEvents.recordEvent(SecurityEvents.Type.COST_LIMITED, operation);
+            throw new TooManyRequestsException(MESSAGE);
+        }
     }
 }

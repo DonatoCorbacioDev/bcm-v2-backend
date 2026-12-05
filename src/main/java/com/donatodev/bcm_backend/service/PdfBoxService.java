@@ -27,6 +27,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Service;
 
 import com.donatodev.bcm_backend.dto.DocumentAnalysisDTO;
+import com.donatodev.bcm_backend.exception.OcrBusyException;
 import com.donatodev.bcm_backend.util.Generated;
 
 @Service
@@ -107,9 +108,10 @@ public class PdfBoxService {
 
     private String extractTextViaOcr(PDDocument doc) throws IOException {
         if (!acquireOcrSlot()) {
-            log.warn("OCR skipped: no free slot within {} s, the document is kept without extracted text",
+            // Not "": an empty text would be stored as the document's text for good.
+            log.warn("OCR skipped: no free slot within {} s, the text will be read on a later request",
                     OCR_SLOT_WAIT_SECONDS);
-            return "";
+            throw new OcrBusyException();
         }
         try {
             PDFRenderer renderer = new PDFRenderer(doc);

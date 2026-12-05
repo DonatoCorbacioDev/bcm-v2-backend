@@ -6,8 +6,15 @@
 package com.donatodev.bcm_backend.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
 
 import java.lang.reflect.Method;
 
@@ -16,17 +23,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
 
 import com.donatodev.bcm_backend.controller.MlProxyController;
+import com.donatodev.bcm_backend.exception.TooManyRequestsException;
 import com.donatodev.bcm_backend.jwt.RateLimitBucketSource;
 
 /** The paths the HTTP test cannot take: Spring Security answers before a costly endpoint without a login. */
 class CostlyOperationLimiterUnitTest {
 
     private final RateLimitBucketSource buckets = mock(RateLimitBucketSource.class);
-    private final CostlyOperationLimiter limiter = new CostlyOperationLimiter(buckets, mock(SecurityEvents.class), 5, 20);
+    private final SecurityEvents securityEvents = mock(SecurityEvents.class);
+    private final CostlyOperationLimiter limiter = new CostlyOperationLimiter(buckets, securityEvents, 5, 20);
 
     @AfterEach
     void signOut() {
@@ -42,5 +52,27 @@ class CostlyOperationLimiterUnitTest {
 
         assertThat(limiter.preHandle(new MockHttpServletRequest(), new MockHttpServletResponse(), handler)).isTrue();
         verifyNoInteractions(buckets);
+    }
+
+    @Test
+    @DisplayName("charge without a login takes nothing: there is no one to charge")
+    void chargeWithoutALogin() {
+        limiter.charge(CostlyOperation.Cost.HEAVY, "op");
+
+        verifyNoInteractions(buckets);
+    }
+
+    @Test
+    @DisplayName("charge takes from the user's HEAVY bucket and refuses with a 429 when it is empty")
+    void chargeOverTheBudget() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("alice", null, List.of()));
+        when(buckets.tryConsume(eq("rate-limit:cost:heavy:alice"), anyInt())).thenReturn(true, false);
+
+        limiter.charge(CostlyOperation.Cost.HEAVY, "op");
+        assertThatThrownBy(() -> limiter.charge(CostlyOperation.Cost.HEAVY, "op"))
+                .isInstanceOf(TooManyRequestsException.class);
+        verify(buckets, org.mockito.Mockito.times(2)).tryConsume("rate-limit:cost:heavy:alice", 20);
+        verify(securityEvents).recordEvent(SecurityEvents.Type.COST_LIMITED, "op");
     }
 }

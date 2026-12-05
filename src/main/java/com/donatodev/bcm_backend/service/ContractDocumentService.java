@@ -32,6 +32,8 @@ import com.donatodev.bcm_backend.entity.ContractDocument;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.exception.ContractNotFoundException;
 import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
+import com.donatodev.bcm_backend.security.CostlyOperation;
+import com.donatodev.bcm_backend.security.CostlyOperationLimiter;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.util.SafeFileName;
 import com.donatodev.bcm_backend.util.AfterTransaction;
@@ -66,6 +68,7 @@ public class ContractDocumentService {
     private final UploadChecks uploadChecks;
     private final StorageQuotaService storageQuota;
     private final ContractTermsAnalysisService termsAnalysis;
+    private final CostlyOperationLimiter costLimiter;
 
     public ContractDocumentService(ContractDocumentRepository documentRepository,
                                    ContractAccessGuard contractAccessGuard,
@@ -76,8 +79,10 @@ public class ContractDocumentService {
                                    ContractTermsExtractor termsExtractor,
                                    UploadChecks uploadChecks,
                                    StorageQuotaService storageQuota,
-                                   ContractTermsAnalysisService termsAnalysis) {
+                                   ContractTermsAnalysisService termsAnalysis,
+                                   CostlyOperationLimiter costLimiter) {
         this.storageQuota = storageQuota;
+        this.costLimiter = costLimiter;
         this.termsAnalysis = termsAnalysis;
         this.documentRepository = documentRepository;
         this.contractAccessGuard = contractAccessGuard;
@@ -312,12 +317,16 @@ public class ContractDocumentService {
     /**
      * Falls back to persisted extractedText; if a document predates the
      * versioning migration (or extraction failed at upload time), extracts
-     * on demand and backfills it so the next diff is instant.
+     * on demand and backfills it so the next diff is instant. That reading
+     * (OCR included) is charged to the user's HEAVY budget: the endpoints
+     * calling this are cheap on the usual path, so they carry no budget of
+     * their own.
      */
     private String getOrExtractText(ContractDocument doc) {
         if (doc.getExtractedText() != null) {
             return doc.getExtractedText();
         }
+        costLimiter.charge(CostlyOperation.Cost.HEAVY, "ContractDocumentService.getOrExtractText");
         byte[] bytes = localStorageService.readDocument(doc.getStoragePath());
         String text = extractTextBestEffort(bytes);
         if (text != null) {
@@ -329,7 +338,8 @@ public class ContractDocumentService {
 
     /**
      * Best-effort: OCR/PDFBox failures must not block the upload they ride
-     * along with. A null result just means the diff view backfills later.
+     * along with. A null result just means the diff view backfills later,
+     * as when both OCR slots were busy (OcrBusyException).
      */
     private String extractTextBestEffort(byte[] bytes) {
         try {

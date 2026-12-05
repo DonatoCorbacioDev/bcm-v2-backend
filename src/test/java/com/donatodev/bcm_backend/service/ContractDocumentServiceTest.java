@@ -46,7 +46,11 @@ import com.donatodev.bcm_backend.dto.DocumentDiffDTO;
 import com.donatodev.bcm_backend.entity.ContractDocument;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.exception.ContractNotFoundException;
+import com.donatodev.bcm_backend.exception.OcrBusyException;
+import com.donatodev.bcm_backend.exception.TooManyRequestsException;
 import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
+import com.donatodev.bcm_backend.security.CostlyOperation;
+import com.donatodev.bcm_backend.security.CostlyOperationLimiter;
 
 @ExtendWith(MockitoExtension.class)
 @ActiveProfiles("test")
@@ -76,6 +80,7 @@ class ContractDocumentServiceTest {
     // is measured in ContractTermsExtractorEvaluationTest.
     @Spy private ContractTermsExtractor termsExtractor = new ContractTermsExtractor();
     @Mock private StorageQuotaService storageQuota;
+    @Mock private CostlyOperationLimiter costLimiter;
     // Switched off, as by default: terms come from the rules alone (its own tests cover it on).
     @Spy private ContractTermsAnalysisService termsAnalysis =
             new ContractTermsAnalysisService(false, java.time.Duration.ofMinutes(15), null, null, null, null, null,
@@ -826,6 +831,52 @@ class ContractDocumentServiceTest {
 
             assertEquals("Old text", from.getExtractedText());
             verify(documentRepository).save(from);
+            // Only the document read now is charged: the other one's text was stored.
+            verify(costLimiter).charge(eq(CostlyOperation.Cost.HEAVY), any());
+        }
+
+        @Test
+        @Order(34)
+        @DisplayName("diffDocuments: over the HEAVY budget, refuses before reading the file again")
+        void shouldRefuseLazyExtractionOverBudget() {
+            Contracts contract = fakeContract();
+            ContractDocument from = fakeDoc(contract);
+            ContractDocument to = fakeDoc(contract);
+            to.setId(uid(20));
+            to.setExtractedText("New text");
+
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(documentRepository.findByIdAndContractId(DOC_ID, CONTRACT_ID)).thenReturn(Optional.of(from));
+            when(documentRepository.findByIdAndContractId(uid(20), CONTRACT_ID)).thenReturn(Optional.of(to));
+            org.mockito.Mockito.doThrow(new TooManyRequestsException("Troppe richieste"))
+                    .when(costLimiter).charge(eq(CostlyOperation.Cost.HEAVY), any());
+
+            assertThrows(TooManyRequestsException.class,
+                    () -> contractDocumentService.diffDocuments(CONTRACT_ID, DOC_ID, uid(20)));
+            verify(localStorageService, never()).readDocument(any());
+            verify(pdfBoxService, never()).extractRawText(any());
+        }
+
+        @Test
+        @Order(34)
+        @DisplayName("diffDocuments: OCR busy leaves the text unset, so a later request reads it again")
+        void shouldNotStoreTextWhenOcrBusy() {
+            Contracts contract = fakeContract();
+            ContractDocument from = fakeDoc(contract);
+            ContractDocument to = fakeDoc(contract);
+            to.setId(uid(20));
+            to.setExtractedText("New text");
+
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(documentRepository.findByIdAndContractId(DOC_ID, CONTRACT_ID)).thenReturn(Optional.of(from));
+            when(documentRepository.findByIdAndContractId(uid(20), CONTRACT_ID)).thenReturn(Optional.of(to));
+            when(localStorageService.readDocument(from.getStoragePath())).thenReturn(VALID_PDF);
+            when(pdfBoxService.extractRawText(VALID_PDF)).thenThrow(new OcrBusyException());
+
+            contractDocumentService.diffDocuments(CONTRACT_ID, DOC_ID, uid(20));
+
+            assertNull(from.getExtractedText());
+            verify(documentRepository, never()).save(from);
         }
 
         @Test

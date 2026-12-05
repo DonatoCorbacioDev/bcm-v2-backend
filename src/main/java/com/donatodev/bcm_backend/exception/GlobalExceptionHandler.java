@@ -179,6 +179,12 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, "Ricerca semantica temporaneamente non disponibile");
     }
 
+    /** Both OCR slots stayed busy: the scan was not read, and can be asked for again. */
+    @ExceptionHandler(OcrBusyException.class)
+    public ResponseEntity<ApiErrorResponse> handleOcrBusy(OcrBusyException ex) {
+        return buildErrorResponse(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    }
+
     /** An uploaded file refused as dangerous: recognised by the antivirus, or a PDF with active content. */
     @ExceptionHandler(UnsafeFileException.class)
     public ResponseEntity<ApiErrorResponse> handleUnsafeFile(UnsafeFileException ex) {

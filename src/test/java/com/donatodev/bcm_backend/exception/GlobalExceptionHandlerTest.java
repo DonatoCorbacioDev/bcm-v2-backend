@@ -347,6 +347,15 @@ class GlobalExceptionHandlerTest {
         }
 
         @Test
+        @DisplayName("Should return 503 when no OCR slot came free, asking to try again")
+        void shouldReturn503WhenOcrBusy() {
+            ResponseEntity<ApiErrorResponse> response = handler.handleOcrBusy(new OcrBusyException());
+
+            assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+            assertEquals("Lettura del documento occupata: riprova tra qualche minuto", response.getBody().message());
+        }
+
+        @Test
         @DisplayName("Should return 409 for an IBAN mismatch")
         void shouldReturn409ForIbanMismatch() {
             ResponseEntity<ApiErrorResponse> response =
