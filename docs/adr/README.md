@@ -19,3 +19,8 @@ add a new ADR that supersedes the old one rather than editing history away.
 | [0007](0007-two-tier-test-strategy.md) | Two-tier test strategy: fast H2 unit suite + Testcontainers/MySQL integration lane |
 | [0008](0008-asymmetric-internal-claims.md) | Asymmetric signing (RS256) for the ML proxy's org_id/manager_id claim, not a shared secret |
 | [0009](0009-uuid-identifiers.md) | UUIDs for every record identifier, stored as `CHAR(36)`, version 7 for new rows |
+| [0010](0010-ai-terms-reading-rules-and-model-agree.md) | AI reading of renewal terms: rules and a local model must agree, a person confirms |
+| [0011](0011-shared-public-demo-accounts.md) | Public demo on shared accounts, guarded by annotations and a read-only admin |
+| [0012](0012-hidden-ai-off-on-the-server.md) | AI features the interface hides are switched off on the server too |
+| [0013](0013-migrations-in-their-own-container.md) | Migrations in their own container with the schema owner; the backend only touches rows |
+| [0014](0014-per-user-budgets-for-costly-work.md) | Per-user budgets for costly work, charged where the work really runs |
