@@ -59,6 +59,9 @@ import com.donatodev.bcm_backend.util.IbanValidator;
 @Service
 public class SepaPaymentService {
 
+    /** Longest contract number kept in the file name. */
+    private static final int MAX_FILE_NAME_NUMBER = 60;
+
     private static final String PAIN_NAMESPACE = "urn:iso:std:iso:20022:tech:xsd:pain.001.001.03";
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ISO_LOCAL_DATE;
     private static final String NOT_PROVIDED = "NOTPROVIDED";
@@ -147,7 +150,7 @@ public class SepaPaymentService {
 
         UUID orgId = TenantContext.require();
         String storagePath = localStorageService.storeSepaPayment(orgId, contractId, xmlBytes);
-        String fileName = "sepa-" + contractId + "-" + executionDate + ".xml";
+        String fileName = fileNameFor(contract, executionDate);
 
         SepaPaymentBatch batch = batchRepository.save(SepaPaymentBatch.builder()
                 .contract(contract)
@@ -167,6 +170,23 @@ public class SepaPaymentService {
         invoiceRepository.saveAll(invoices);
 
         return new FileDownload(xmlBytes, fileName, "application/xml");
+    }
+
+    /**
+     * The name the bank file is saved under: the contract number people know
+     * (sepa-NRT-119-2026-12-06.xml), not the internal id. The number is typed
+     * by users, so only letters, digits, dot, dash and underscore are kept; a
+     * number with none of them falls back to the id.
+     */
+    static String fileNameFor(Contracts contract, LocalDate executionDate) {
+        String number = contract.getContractNumber() == null ? "" : contract.getContractNumber()
+                .replaceAll("[^A-Za-z0-9._-]+", "-")
+                .replaceAll("(^[-.]+)|([-.]+$)", "");
+        if (number.length() > MAX_FILE_NAME_NUMBER) {
+            number = number.substring(0, MAX_FILE_NAME_NUMBER);
+        }
+        String label = number.isEmpty() ? String.valueOf(contract.getId()) : number;
+        return "sepa-" + label + "-" + executionDate + ".xml";
     }
 
     @Transactional(readOnly = true)

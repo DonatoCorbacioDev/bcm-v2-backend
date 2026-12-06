@@ -121,6 +121,46 @@ class SepaPaymentServiceTest {
     }
 
     @Nested
+    @DisplayName("fileNameFor")
+    class FileNameFor {
+
+        private final LocalDate date = LocalDate.of(2026, 12, 6);
+
+        private Contracts withNumber(String number) {
+            Contracts c = fakeContract();
+            c.setContractNumber(number);
+            return c;
+        }
+
+        @Test
+        @DisplayName("names the file after the contract number people know")
+        void usesContractNumber() {
+            assertEquals("sepa-NRT-119-2026-12-06.xml", SepaPaymentService.fileNameFor(withNumber("NRT-119"), date));
+        }
+
+        @Test
+        @DisplayName("keeps only safe characters from a number typed by a user")
+        void cleansTypedNumber() {
+            assertEquals("sepa-2026-acquisti-n.4-2026-12-06.xml",
+                    SepaPaymentService.fileNameFor(withNumber(" /2026 acquisti/n.4\\"), date));
+        }
+
+        @Test
+        @DisplayName("cuts a very long number")
+        void cutsLongNumber() {
+            String name = SepaPaymentService.fileNameFor(withNumber("A".repeat(200)), date);
+            assertEquals("sepa-" + "A".repeat(60) + "-2026-12-06.xml", name);
+        }
+
+        @Test
+        @DisplayName("falls back to the id when the number has nothing usable or is missing")
+        void fallsBackToId() {
+            assertEquals("sepa-" + CONTRACT_ID + "-2026-12-06.xml", SepaPaymentService.fileNameFor(withNumber("///"), date));
+            assertEquals("sepa-" + CONTRACT_ID + "-2026-12-06.xml", SepaPaymentService.fileNameFor(withNumber(null), date));
+        }
+    }
+
+    @Nested
     @DisplayName("createSepaPayment")
     class CreateSepaPayment {
 
@@ -148,6 +188,7 @@ class SepaPaymentServiceTest {
             FileDownload result = sepaPaymentService.createSepaPayment(CONTRACT_ID, List.of(uid(10), uid(11)), executionDate);
 
             assertEquals("application/xml", result.contentType());
+            assertEquals("sepa-" + CONTRACT_ID + "-" + executionDate + ".xml", result.fileName());
 
             Document doc = parse(result.bytes());
             assertEquals("2", textOf(doc, "NbOfTxs"));
