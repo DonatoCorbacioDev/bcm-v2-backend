@@ -29,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -848,11 +849,12 @@ class ContractDocumentServiceTest {
             when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
             when(documentRepository.findByIdAndContractId(DOC_ID, CONTRACT_ID)).thenReturn(Optional.of(from));
             when(documentRepository.findByIdAndContractId(uid(20), CONTRACT_ID)).thenReturn(Optional.of(to));
-            org.mockito.Mockito.doThrow(new TooManyRequestsException("Troppe richieste"))
+            doThrow(new TooManyRequestsException("Troppe richieste"))
                     .when(costLimiter).charge(eq(CostlyOperation.Cost.HEAVY), any());
 
+            UUID otherDocumentId = uid(20);
             assertThrows(TooManyRequestsException.class,
-                    () -> contractDocumentService.diffDocuments(CONTRACT_ID, DOC_ID, uid(20)));
+                    () -> contractDocumentService.diffDocuments(CONTRACT_ID, DOC_ID, otherDocumentId));
             verify(localStorageService, never()).readDocument(any());
             verify(pdfBoxService, never()).extractRawText(any());
         }

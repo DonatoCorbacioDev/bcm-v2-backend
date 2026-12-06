@@ -182,7 +182,7 @@ public class OrganizationExportSections {
     }
 
     private AiTermsReadingExportDTO toAiTermsReading(ContractTermsAnalysis a) {
-        return new AiTermsReadingExportDTO(a.getId(), a.getDocumentId(), AiTermsReadingExportDTO.ORIGIN,
+        return new AiTermsReadingExportDTO(a.getId(), a.getDocumentId(), AiTermsReadingExportDTO.AI_PROPOSAL_ORIGIN,
                 a.getModel(), a.getStatus().name(), json(a.getResultJson()), a.getRequestedAt(), a.getFinishedAt());
     }
 

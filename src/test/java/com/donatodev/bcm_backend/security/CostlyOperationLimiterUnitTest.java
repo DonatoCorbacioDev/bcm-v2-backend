@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -72,7 +73,7 @@ class CostlyOperationLimiterUnitTest {
         limiter.charge(CostlyOperation.Cost.HEAVY, "op");
         assertThatThrownBy(() -> limiter.charge(CostlyOperation.Cost.HEAVY, "op"))
                 .isInstanceOf(TooManyRequestsException.class);
-        verify(buckets, org.mockito.Mockito.times(2)).tryConsume("rate-limit:cost:heavy:alice", 20);
+        verify(buckets, times(2)).tryConsume("rate-limit:cost:heavy:alice", 20);
         verify(securityEvents).recordEvent(SecurityEvents.Type.COST_LIMITED, "op");
     }
 }

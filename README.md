@@ -6,11 +6,11 @@
 [![CI](https://github.com/DonatoCorbacioDev/bcm-v2-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/DonatoCorbacioDev/bcm-v2-backend/actions/workflows/ci.yml)
 [![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)](https://openjdk.org/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1-brightgreen?logo=spring)](https://spring.io/projects/spring-boot)
-[![Tests](https://img.shields.io/badge/Tests-1%2C800%2B%20unit%20%2B%20MySQL%20integration-success)](#-quality)
+[![Tests](https://img.shields.io/badge/Tests-3%2C000%2B%20unit%20%2B%20180%20MySQL%20integration-success)](#-quality)
 [![License](https://img.shields.io/badge/License-Custom-blue)](./LICENSE)
 
-**Live demo:** [bcm.donatocorbacio.dev](https://bcm.donatocorbacio.dev) — log in with `demo` / `BcmDemo#2026`.
-The demo company, *Nortiva Solutions S.r.l.*, holds invented data only and is rebuilt every night: click around freely.
+**Live demo:** [bcm.donatocorbacio.dev](https://bcm.donatocorbacio.dev) — click **Prova la demo**, no sign-up (or log in with `demo` / `BcmDemo#2026`).
+The demo company, *Nortiva Solutions S.r.l.*, holds invented data only and is rebuilt every night: click around freely. From the demo banner you can also look at it as the administrator, read-only.
 
 **Author:** Donato Corbacio · donatocorbacio92@gmail.com · [LinkedIn](https://www.linkedin.com/in/donato-corbacio/)
 
@@ -31,13 +31,13 @@ Companies lose money on contracts nobody is watching: a contract that renews its
 | **Counterparties** | Customers and suppliers, with the supplier's address filled in from its own invoices |
 | **One company, one space** | Every query is scoped to the organization; tested by one organization trying to read and change another's data |
 | **Data rights** | Full export of an organization's data (GDPR art. 20) and deletion with a 30-day grace period |
+| **Renewal terms read from the PDF** | Tacit renewal, notice period and renewal length proposed from the contract's PDF, each next to the sentence it was read from; nothing reaches the contract until a person confirms it |
 
-### What is switched off, and why
+### Reading renewal terms with AI, and what is switched off
 
-The code also holds AI features — semantic document search, an ML risk score, forecasts, reading renewal terms from PDFs — that the demo **doesn't show**. Not because they don't run, but because they aren't reliable enough to show to a customer:
+**Live:** fixed rules and a small language model running on BCM's own server (`qwen3:4b` through Ollama, no external AI service) read the PDF separately. A value is proposed only if both give the same answer and the model quotes a sentence that is really in the contract; otherwise BCM proposes nothing and the user types it. On blind test sets this made **0 critical errors, precision 1.00**, with a modest recall: proposing nothing is preferred to proposing something wrong. Why and how: [ADR 0010](./docs/adr/0010-ai-terms-reading-rules-and-model-agree.md); the research and the blind sets: [bcm-v2-ml/research/contract-terms](https://github.com/DonatoCorbacioDev/bcm-v2-ml/tree/main/research/contract-terms). The readings run one at a time in a queue, within a per-user budget ([ADR 0014](./docs/adr/0014-per-user-budgets-for-costly-work.md)).
 
-- **Reading renewal and notice terms from contract PDFs** was measured on three blind test sets of Italian clauses written by someone else. On the last one the rules scored precision 0.94 and recall 0.62, below the bar set beforehand (no wrong value, 80% found): two exclusions of the renewal were read as renewals. The feature stays behind a flag; the 72 labelled cases ([`corpus.json`](./src/test/resources/contract-terms/corpus.json), [evaluation](./src/test/java/com/donatodev/bcm_backend/service/ContractTermsExtractorEvaluationTest.java)) are the baseline a model will have to beat.
-- **ML risk notifications** are off by default (`ml.risk-notifications.enabled`): the risk model is being redone.
+**Off:** semantic document search, the ML risk score, forecasts and the AI assistant. They run, but they aren't reliable enough to show a customer, so the server answers 404 to them unless switched on ([ADR 0012](./docs/adr/0012-hidden-ai-off-on-the-server.md)); the risk model is being redone.
 
 ---
 
@@ -54,7 +54,8 @@ flowchart LR
     api --> redis[("Redis<br/>rate limiting")]
     api --> files[("File storage<br/>PDFs, invoices, SEPA files")]
     api --> mail["SMTP<br/>reminders, codes"]
-    api -.->|off in the demo| ml["ML service<br/>FastAPI"]
+    api --> llm["Local LLM<br/>Ollama, same server"]
+    api -.->|switched off| ml["ML service<br/>FastAPI"]
     ml -.->|read only| db
 ```
 
@@ -95,11 +96,11 @@ flowchart TD
 
 ### Design decisions
 
-Eight short records of why things are the way they are, in [docs/adr](./docs/adr/README.md): modular monolith, multi-tenancy, refresh-token rotation, a separate ML service, a local LLM, vector search in MySQL, the two-tier test strategy, signed internal claims.
+Fourteen short records of why things are the way they are, in [docs/adr](./docs/adr/README.md): modular monolith, multi-tenancy, refresh-token rotation, a separate ML service, a local LLM, vector search in MySQL, the two-tier test strategy, signed internal claims, UUID identifiers, the AI reading of renewal terms, the shared public demo accounts, hidden AI switched off on the server, migrations in their own container, per-user budgets for costly work.
 
 ### Stack
 
-Java 21 · Spring Boot 4.1 · Spring Security (JWT, TOTP two-factor) · JPA/Hibernate 7 · MySQL 8 · Flyway (54 migrations) · Redis · Jackson 3 · Apache PDFBox + Tesseract OCR · JUnit 5, Mockito, Testcontainers · SpotBugs + FindSecBugs · SonarCloud
+Java 21 · Spring Boot 4.1 · Spring Security (JWT, TOTP two-factor) · JPA/Hibernate 7 · MySQL 8 · Flyway (65 migrations, run by their own container before the API starts) · Redis · Jackson 3 · Apache PDFBox + Tesseract OCR · JUnit 5, Mockito, Testcontainers · SpotBugs + FindSecBugs · SonarCloud
 
 ---
 
@@ -107,8 +108,8 @@ Java 21 · Spring Boot 4.1 · Spring Security (JWT, TOTP two-factor) · JPA/Hibe
 
 | | |
 |---|---|
-| **Unit and web tests** | 1,800+ (`mvn test`) |
-| **Integration tests** | 36 on a real MySQL with Testcontainers, every migration included (`mvn verify`) |
+| **Unit and web tests** | 3,000+ (`mvn test`) |
+| **Integration tests** | 180+ in 23 classes on a real MySQL with Testcontainers, every migration included (`mvn verify`) |
 | **Coverage gate** | JaCoCo minimum enforced on every build |
 | **Static analysis** | SpotBugs + FindSecBugs at zero findings; every exclusion is written down with its reason in [`spotbugs-exclude.xml`](./spotbugs-exclude.xml) |
 | **CI** | Build, tests, SonarCloud and secret scanning on every push |
@@ -157,13 +158,13 @@ In production: HTTPS through Caddy, nightly database backups with a verified off
 |---|---|
 | **bcm-v2-backend** (this one) | REST API |
 | [bcm-v2-frontend](https://github.com/DonatoCorbacioDev/bcm-v2-frontend) | Web app — Next.js, TypeScript, Tailwind, shadcn/ui |
-| [bcm-v2-ml](https://github.com/DonatoCorbacioDev/bcm-v2-ml) | ML service — Python, FastAPI (not used by the demo, being redone) |
+| [bcm-v2-ml](https://github.com/DonatoCorbacioDev/bcm-v2-ml) | ML service — Python, FastAPI (switched off, being redone) and the research behind the AI reading of renewal terms |
 | [bcm-v2-docker](https://github.com/DonatoCorbacioDev/bcm-v2-docker) | Docker Compose, production setup, demo reset, backups |
 
 ## 🗺️ Roadmap
 
-- **Now (demo 1.0):** usability pass with real users; documentation
-- **Next:** reading renewal terms from PDFs with a model that passes the blind test sets; the ML service redone on BCM's real problems
+- **Now:** the first companies using it for real; a fresh blind test set for the AI reading, before claiming its error rate again
+- **Next:** the ML service redone on BCM's real problems
 - **Later:** invoices received directly from the Italian exchange system (SdI) instead of uploaded by hand
 
 ---

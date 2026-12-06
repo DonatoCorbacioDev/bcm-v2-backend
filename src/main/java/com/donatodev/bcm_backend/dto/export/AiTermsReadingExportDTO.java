@@ -27,5 +27,5 @@ public record AiTermsReadingExportDTO(
         Instant finishedAt) {
 
     /** Says in the file what every row is, for whoever reads it outside BCM. */
-    public static final String ORIGIN = "Proposto dall'AI (regole fisse e modello concordi), da confermare";
+    public static final String AI_PROPOSAL_ORIGIN = "Proposto dall'AI (regole fisse e modello concordi), da confermare";
 }
