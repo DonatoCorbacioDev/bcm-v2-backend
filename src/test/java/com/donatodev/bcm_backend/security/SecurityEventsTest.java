@@ -96,6 +96,29 @@ class SecurityEventsTest {
     }
 
     @Test
+    @DisplayName("a new session goes in its organization's audit log, with the user and the address")
+    void sessionOpenedIsAudited() {
+        UUID userId = UUID.fromString("00000000-0000-4000-8000-000000000009");
+        com.donatodev.bcm_backend.entity.Users user = com.donatodev.bcm_backend.entity.Users.builder()
+                .id(userId).username("giulia")
+                .organization(com.donatodev.bcm_backend.entity.Organization.builder().id(ORG).build())
+                .build();
+
+        events.sessionOpened(user);
+
+        verify(audit).save(SecurityEvents.SIGN_IN, "User", userId, "giulia", ORG, "ip=203.0.113.7");
+    }
+
+    @Test
+    @DisplayName("a database failure loses the sign-in record, never the sign-in")
+    void sessionOpenedFailureIsSwallowed() {
+        doThrow(new IllegalStateException("db down")).when(audit).save(any(), any(), any(), any(), any(), any());
+
+        assertThatCode(() -> events.sessionOpened(com.donatodev.bcm_backend.entity.Users.builder().username("x").build()))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     @DisplayName("an event is counted and stored with user, organization and address, in a transaction of its own")
     void storesInItsOwnTransaction() {
         events.recordEvent(SecurityEvents.Type.COST_LIMITED, "MlProxyController.askAgent");

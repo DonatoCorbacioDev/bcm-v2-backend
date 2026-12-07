@@ -88,6 +88,7 @@ public class RefreshTokenService {
     public String createRefreshToken(Users user) {
         if (!isPublicDemo(user)) {
             refreshTokenRepository.deleteActiveByUser(user);
+            securityEvents.sessionOpened(user);
         }
         // A new session, never a renewal: its owner is told if it comes from another device.
         newDeviceMonitor.signedIn(user);

@@ -37,7 +37,9 @@ public class AuditAspect {
     @Around("(execution(public * com.donatodev.bcm_backend.service.*Service.create*(..)) || " +
             "execution(public * com.donatodev.bcm_backend.service.*Service.update*(..)) || " +
             "execution(public * com.donatodev.bcm_backend.service.*Service.delete*(..))) && " +
-            "!target(com.donatodev.bcm_backend.service.LocalStorageService)")
+            "!target(com.donatodev.bcm_backend.service.LocalStorageService) && " +
+            // A new session is recorded as a sign-in by SecurityEvents.sessionOpened, with its user.
+            "!target(com.donatodev.bcm_backend.service.RefreshTokenService)")
     public Object auditServiceMethod(ProceedingJoinPoint joinPoint) throws Throwable {
         Object result = joinPoint.proceed();
 

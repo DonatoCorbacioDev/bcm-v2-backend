@@ -183,10 +183,29 @@ public class SecurityEvents {
         }
     }
 
+    /** The audit action of a new session, shown as "Accesso effettuato". */
+    public static final String SIGN_IN = "SIGN_IN";
+
+    /**
+     * A new session in the organization's audit log, with the address it came
+     * from: who signed in, and when, is what an admin looks for after a
+     * suspicious access. The caller leaves out the public demo, which signs in
+     * many times a day and would fill the log.
+     */
+    public void sessionOpened(Users user) {
+        UUID orgId = user.getOrganization() == null ? null : user.getOrganization().getId();
+        try {
+            auditLogService.save(SIGN_IN, "User", user.getId(), user.getUsername(), orgId, details(currentIp(), null));
+        } catch (RuntimeException e) {
+            // The sign-in itself must still happen: losing its record is the lesser harm.
+            logger.warn("Could not store sign-in of user {}: {}", user.getId(), oneLine(e.getMessage()));
+        }
+    }
+
     /**
      * A session opened (OWASP Logging Cheat Sheet: successful authentication
-     * too), as a log line only: the public demo signs in many times a day,
-     * which would fill the audit log. {@code method} says what proved it:
+     * too), as a log line for every account, the public demo included (the
+     * audit row is {@link #sessionOpened}). {@code method} says what proved it:
      * "password", "totp", "totp-enrollment".
      */
     public static void signedIn(Users user, String method) {

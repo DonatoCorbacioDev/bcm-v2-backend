@@ -88,6 +88,7 @@ class RefreshTokenServiceTest {
             assertTrue(first.matches("[A-Za-z0-9_-]{43}"), "32 random bytes in base64url: " + first);
             assertNotEquals(first, second);
             verify(refreshTokenRepository, times(2)).deleteActiveByUser(user);
+            verify(securityEvents, times(2)).sessionOpened(user);
         }
 
         @Test
@@ -112,6 +113,7 @@ class RefreshTokenServiceTest {
             refreshTokenService.createRefreshToken(Users.builder().username("demo").build());
 
             verify(refreshTokenRepository, never()).deleteActiveByUser(any());
+            verify(securityEvents, never()).sessionOpened(any());
         }
 
         @Test
