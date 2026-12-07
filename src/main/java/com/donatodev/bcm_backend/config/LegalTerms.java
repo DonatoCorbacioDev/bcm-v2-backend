@@ -13,7 +13,7 @@ package com.donatodev.bcm_backend.config;
  */
 public final class LegalTerms {
 
-    public static final String CURRENT_VERSION = "2026-12-04";
+    public static final String CURRENT_VERSION = "2026-12-07";
 
     /**
      * Sections of /termini approved specifically under arts. 1341-1342 c.c.,
