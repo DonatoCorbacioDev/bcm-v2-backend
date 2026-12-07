@@ -457,7 +457,6 @@ public class UserService {
 		return name.isEmpty() ? "BCM" : name;
 	}
 
-	/** "Giorgio Bianchi (giorgio@acme.it)", or just the email when the profile has no name. */
 	/** The signed-in user's first and last name, from their manager record; the username when there is none. */
 	private String displayName(String username) {
 		if (username == null) {
@@ -471,6 +470,7 @@ public class UserService {
 				.orElse(username);
 	}
 
+	/** "Giorgio Bianchi (giorgio@acme.it)", or just the email when the profile has no name. */
 	private static String personOf(Managers manager, String email) {
 		String name = ((manager.getFirstName() == null ? "" : manager.getFirstName()) + " "
 				+ (manager.getLastName() == null ? "" : manager.getLastName())).trim();
