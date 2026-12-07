@@ -46,20 +46,39 @@ attività trattate per conto dei clienti (art. 30.2).
 | Prova di accettazione dei Termini | Tabella `terms_acceptances` (dal 2026-10-28) | Versione dei Termini, clausole approvate ex artt. 1341-1342 c.c., email del firmatario, username, metodo di firma (`EMAIL_OTP`), orari di invio codice e di conferma, IP e User-Agent sia della richiesta sia della conferma. Nessuna FK: deve sopravvivere alla cancellazione di organizzazione e utente |
 | Notifiche email (scadenze, digest settimanale) | Corpo email inviata via SMTP | Nome e cognome del responsabile destinatario, nomi di contratti/controparti — uso previsto e proporzionato alla finalità (notificare la persona giusta), non richiede azione |
 
-Non vengono trattate categorie particolari di dati (art. 9 GDPR — salute,
-origine etnica, orientamento, ecc.) come parte del modello dati previsto;
-resta possibile che compaiano incidentalmente nel testo libero di un
-contratto caricato dall'utente, sulla stessa base giuridica del contratto
-stesso.
+BCM non è pensato per categorie particolari di dati (art. 9 GDPR — salute,
+origine etnica, orientamento, ecc.) e nessuna funzione le richiede. Possono
+comparire per caso nel testo libero di un contratto caricato dall'utente: in
+quel caso è l'organizzazione cliente, titolare, a dover disporre di una delle
+condizioni dell'art. 9, par. 2; l'informativa (/privacy, sez. 2) chiede di non
+caricare documenti con questi dati se non servono alla gestione del contratto.
+BCM, responsabile ex art. 28, non sceglie la base giuridica di questi dati.
 
 ## 3. Base giuridica
 
-- Dati di dipendenti/responsabili e credenziali: esecuzione del rapporto di
-  lavoro/contratto con l'organizzazione cliente (art. 6.1.b).
-- Documenti contrattuali e relativo contenuto: esecuzione del contratto tra
-  l'organizzazione cliente e la propria controparte (art. 6.1.b), BCM è mero
-  strumento di gestione.
-- Log di audit: legittimo interesse alla sicurezza e tracciabilità (art. 6.1.f).
+Allineata all'informativa pubblica (/privacy, sez. 3, dal 2026-12-07, dopo la
+revisione Codex): la base va distinta per ruolo e finalità, non un 6.1.b
+generico per tutti.
+
+Dati trattati per conto dei clienti (BCM responsabile, art. 28): la base la
+stabilisce l'organizzazione titolare. Di norma:
+
+- utenti e responsabili, dipendenti o collaboratori: gestione del rapporto di
+  lavoro o di collaborazione (art. 6.1.b) o legittimo interesse
+  dell'organizzazione a organizzare il proprio lavoro (art. 6.1.f);
+- controparte persona fisica (ditta individuale, professionista): esecuzione
+  del contratto di cui è parte (art. 6.1.b);
+- persone di riferimento delle controparti e nomi nei documenti: legittimo
+  interesse dell'organizzazione a gestire i propri contratti (art. 6.1.f);
+- fatture e documenti da conservare per legge: obbligo di legge (art. 6.1.c).
+
+Dati trattati da BCM come titolare:
+
+- registrazione dell'organizzazione e account dei suoi amministratori:
+  legittimo interesse a concludere e gestire il contratto di servizio
+  (art. 6.1.f); se il cliente è una persona fisica, art. 6.1.b;
+- log di audit e di sicurezza: legittimo interesse alla sicurezza e
+  tracciabilità (art. 6.1.f).
 - Prova di accettazione dei Termini (`terms_acceptances`): legittimo interesse
   a dimostrare il contratto concluso e a difendersi in giudizio (art. 6.1.f).
   Dopo Cass. ord. 20945/2026 la sola spunta non vale come approvazione
