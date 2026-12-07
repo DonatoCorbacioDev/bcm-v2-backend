@@ -231,6 +231,16 @@ public class ContractSchedulerService {
      *
      * @param daysLeft exact days remaining until that date (one of: 30, 14, 7, 1)
      */
+    /** "si rinnova automaticamente per altri 12 mesi", in the singular for one month. */
+    static String renewalPhrase(Integer months) {
+        if (months == null) {
+            return "si rinnova automaticamente";
+        }
+        return months == 1
+                ? "si rinnova automaticamente per un altro mese"
+                : "si rinnova automaticamente per altri " + months + " mesi";
+    }
+
     private void sendReminderEmail(Contracts contract, Managers manager, int daysLeft, ReminderKind kind) {
         boolean notice = kind == ReminderKind.NOTICE_DEADLINE;
         String number = contract.getContractNumber();
@@ -287,15 +297,7 @@ public class ContractSchedulerService {
         String dateRows;
         String closing;
         if (notice) {
-            Integer months = contract.getRenewalMonths();
-            String renewal;
-            if (months == null) {
-                renewal = "si rinnova automaticamente";
-            } else if (months == 1) {
-                renewal = "si rinnova automaticamente per un altro mese";
-            } else {
-                renewal = "si rinnova automaticamente per altri " + months + " mesi";
-            }
+            String renewal = renewalPhrase(contract.getRenewalMonths());
             title = "Termine di disdetta in arrivo";
             bannerText = (daysLeft == 1 ? "Resta" : "Restano") + " <strong>" + daysLeft + dayWord + "</strong> per disdire il contratto seguente: "
                     + "dopo, " + renewal + ".";

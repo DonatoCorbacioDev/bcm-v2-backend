@@ -276,14 +276,6 @@ public class ElectronicInvoiceService {
     }
 
     /**
-     * Fills in the supplier's address from its invoice, so nobody types what
-     * the invoice already says. Only when the invoice's VAT number is the
-     * counterparty's own (an invoice uploaded on the wrong contract must not
-     * rewrite another company's data), and only the fields still empty:
-     * whatever a person entered is never overwritten. The counterparty is a
-     * managed entity: the change is saved with the invoice's transaction.
-     */
-    /**
      * A counterparty created without a VAT number takes the one of the first
      * invoice loaded into its contract: without it, a batch upload could never
      * find that supplier. Not when another counterparty of the organization
@@ -305,6 +297,14 @@ public class ElectronicInvoiceService {
         }
     }
 
+    /**
+     * Fills in the supplier's address from its invoice, so nobody types what
+     * the invoice already says. Only when the invoice's VAT number is the
+     * counterparty's own (an invoice uploaded on the wrong contract must not
+     * rewrite another company's data), and only the fields still empty:
+     * whatever a person entered is never overwritten. The counterparty is a
+     * managed entity: the change is saved with the invoice's transaction.
+     */
     static void fillCounterpartyAddress(Counterparty counterparty, FatturaPaInvoiceData parsed) {
         FatturaPaInvoiceData.SupplierAddress address = parsed.supplierAddress();
         if (counterparty == null || address == null) {

@@ -538,6 +538,14 @@ class ContractSchedulerServiceTest {
         }
 
         @Test
+        @DisplayName("The renewal reads as the contract says: no length, one month, several months")
+        void renewalPhrase() {
+            assertEquals("si rinnova automaticamente", ContractSchedulerService.renewalPhrase(null));
+            assertEquals("si rinnova automaticamente per un altro mese", ContractSchedulerService.renewalPhrase(1));
+            assertEquals("si rinnova automaticamente per altri 12 mesi", ContractSchedulerService.renewalPhrase(12));
+        }
+
+        @Test
         @DisplayName("The last reminder reads in the singular: one day left, one more month")
         void lastReminderInTheSingular() {
             // Notice deadline tomorrow, a one-month renewal.
