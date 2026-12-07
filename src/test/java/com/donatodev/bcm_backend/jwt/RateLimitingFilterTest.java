@@ -38,7 +38,50 @@ class RateLimitingFilterTest {
         // (InMemoryRateLimiterConfig) — no divergence between this test double and reality.
         filter = new RateLimitingFilter(new InMemoryRateLimitBucketSource(), securityEvents);
         ReflectionTestUtils.setField(filter, "requestsPerMinute", 2);
+        ReflectionTestUtils.setField(filter, "attemptsPerMinute", 2);
         ReflectionTestUtils.setField(filter, "refreshRequestsPerMinute", 4);
+    }
+
+    @Test
+    @DisplayName("each action has its own counter: a used-up login leaves the 2FA code and the reset link free")
+    void eachActionHasItsOwnCounter() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        for (int i = 0; i < 2; i++) {
+            filter.doFilter(loginRequest(), new MockHttpServletResponse(), chain);
+        }
+        MockHttpServletResponse blockedLogin = new MockHttpServletResponse();
+        filter.doFilter(loginRequest(), blockedLogin, chain);
+
+        MockHttpServletResponse verify = new MockHttpServletResponse();
+        filter.doFilter(pathRequest("/auth/2fa/verify"), verify, chain);
+        MockHttpServletResponse reset = new MockHttpServletResponse();
+        filter.doFilter(pathRequest("/auth/reset-password"), reset, chain);
+
+        assertEquals(429, blockedLogin.getStatus());
+        assertEquals(200, verify.getStatus());
+        assertEquals(200, reset.getStatus());
+    }
+
+    @Test
+    @DisplayName("attempts with a secret get the higher limit, actions that send an email keep the low one")
+    void attemptsAreLimitedHigherThanEmails() throws Exception {
+        ReflectionTestUtils.setField(filter, "attemptsPerMinute", 4);
+        FilterChain chain = mock(FilterChain.class);
+        for (int i = 0; i < 4; i++) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            filter.doFilter(loginRequest(), response, chain);
+            assertEquals(200, response.getStatus(), "an office signing in together is let in");
+        }
+        for (int i = 0; i < 2; i++) {
+            filter.doFilter(pathRequest("/auth/forgot-password"), new MockHttpServletResponse(), chain);
+        }
+        MockHttpServletResponse blockedEmail = new MockHttpServletResponse();
+        filter.doFilter(pathRequest("/auth/forgot-password"), blockedEmail, chain);
+        MockHttpServletResponse blockedLogin = new MockHttpServletResponse();
+        filter.doFilter(loginRequest(), blockedLogin, chain);
+
+        assertEquals(429, blockedEmail.getStatus());
+        assertEquals(429, blockedLogin.getStatus());
     }
 
     private MockHttpServletRequest loginRequest() {

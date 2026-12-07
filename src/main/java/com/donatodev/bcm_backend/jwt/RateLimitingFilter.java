@@ -7,6 +7,7 @@ package com.donatodev.bcm_backend.jwt;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.OptionalInt;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -27,20 +28,30 @@ import jakarta.servlet.http.HttpServletResponse;
 @Order(1)
 public class RateLimitingFilter extends OncePerRequestFilter {
 
-    private static final Set<String> RATE_LIMITED_PATHS = Set.of(
-            "/auth/login", "/auth/2fa/verify", "/auth/2fa/enroll/setup", "/auth/2fa/enroll/confirm",
-            "/auth/forgot-password", "/auth/reset-password",
-            "/auth/refresh", "/auth/complete-invite", "/auth/reauth",
+    /**
+     * Each call sends an email to an address the caller picks, or reads the whole
+     * organization: kept low, so BCM cannot be used to spam any address and get its
+     * domain blocklisted (OWASP API4/API6).
+     */
+    private static final Set<String> COSTLY_PATHS = Set.of(
+            "/auth/forgot-password",
             "/organizations/register", "/organizations/register/resend",
-            "/organizations/register/confirm",
-            // Not a brute-force target, but each call reads the whole organization.
-            "/organizations/me/export",
-            // Both check a secret (password, emailed code).
-            "/organizations/me/deletion", "/organizations/me/deletion/confirm",
-            // Each call sends an email: without a limit, an admin account (or a
-            // stolen one) could use BCM to spam any address and get its domain
-            // blocklisted (OWASP API4/API6).
-            "/users/invite");
+            "/users/invite",
+            "/organizations/me/deletion",
+            "/organizations/me/export");
+
+    /**
+     * Each call checks a secret. Guessing is stopped where the secret lives: an
+     * account locks after 5 wrong passwords or 2FA codes (LoginLockout), an emailed
+     * code dies after 5 wrong tries, a link token is 256 bits. The per-IP limit is
+     * only a brake, high enough for a whole office behind one router.
+     */
+    private static final Set<String> ATTEMPT_PATHS = Set.of(
+            "/auth/login", "/auth/2fa/verify", "/auth/2fa/enroll/setup", "/auth/2fa/enroll/confirm",
+            "/auth/reset-password", "/auth/complete-invite", "/auth/reauth",
+            "/organizations/register/confirm", "/organizations/me/deletion/confirm");
+
+    private static final String REFRESH_PATH = "/auth/refresh";
 
     private static final String BUCKET_KEY_PREFIX = "rate-limit:";
 
@@ -49,6 +60,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     @Value("${rate-limit.requests-per-minute:5}")
     private int requestsPerMinute;
+
+    @Value("${rate-limit.attempts-per-minute:30}")
+    private int attemptsPerMinute;
 
     @Value("${rate-limit.refresh-requests-per-minute:30}")
     private int refreshRequestsPerMinute;
@@ -63,36 +77,33 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
-        if (RATE_LIMITED_PATHS.contains(request.getServletPath())) {
-            String ip = request.getRemoteAddr();
-
-            boolean refresh = "/auth/refresh".equals(request.getServletPath());
-            // The 2FA setup after a login has its own budget, so setting it up
-            // (two calls, maybe a mistyped code) never uses up the login's.
-            String bucket = "";
-            if (refresh) {
-                bucket = "refresh:";
-            } else if (request.getServletPath().startsWith("/auth/2fa/enroll/")) {
-                bucket = "enroll:";
-            } else if ("/users/invite".equals(request.getServletPath())) {
-                // Its own budget: inviting a few people never locks the admin's own login.
-                bucket = "invite:";
-            }
-            String bucketKey = BUCKET_KEY_PREFIX + bucket + ip;
-            int limit = refresh ? refreshRequestsPerMinute : requestsPerMinute;
-
-            if (!bucketSource.tryConsume(bucketKey, limit)) {
-                securityEvents.recordEvent(SecurityEvents.Type.RATE_LIMITED, request.getServletPath());
-                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                // Written by hand: UTF-8 declared, not the servlet's ISO-8859-1 (ASVS 4.1.1).
-                response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-                response.getWriter().write(
-                        "{\"status\":429,\"message\":\"Too many requests. Please try again later.\"}");
-                return;
-            }
+        String path = request.getServletPath();
+        OptionalInt limit = limitFor(path);
+        // One counter per action and address: three colleagues signing in from the
+        // same office, or an admin sending invites, never use up each other's.
+        if (limit.isPresent()
+                && !bucketSource.tryConsume(BUCKET_KEY_PREFIX + path + ":" + request.getRemoteAddr(), limit.getAsInt())) {
+            securityEvents.recordEvent(SecurityEvents.Type.RATE_LIMITED, path);
+            response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            // Written by hand: UTF-8 declared, not the servlet's ISO-8859-1 (ASVS 4.1.1).
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.getWriter().write(
+                    "{\"status\":429,\"message\":\"Too many requests. Please try again later.\"}");
+            return;
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    /** Requests a minute per address for this path; empty when it is not limited here. */
+    private OptionalInt limitFor(String path) {
+        if (COSTLY_PATHS.contains(path)) {
+            return OptionalInt.of(requestsPerMinute);
+        }
+        if (ATTEMPT_PATHS.contains(path)) {
+            return OptionalInt.of(attemptsPerMinute);
+        }
+        return REFRESH_PATH.equals(path) ? OptionalInt.of(refreshRequestsPerMinute) : OptionalInt.empty();
     }
 }

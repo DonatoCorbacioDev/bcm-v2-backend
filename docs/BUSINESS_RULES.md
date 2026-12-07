@@ -118,12 +118,14 @@ one), deleting the organization (an emailed code).
 
 | What | Limit | Keyed by | Code |
 |---|---|---|---|
-| Sign-in, registration, password reset, re-authentication | 5 a minute | address | `RateLimitingFilter` |
+| Actions that send an email or read the whole organization: forgot password, registration and its resend, invite, deletion request, export | 5 a minute, each action apart | address | `RateLimitingFilter` |
+| Tries with a secret: sign-in, 2FA code and setup, reset and invite links, re-authentication, emailed codes | 30 a minute, each action apart (an office behind one router) | address | `RateLimitingFilter` |
 | Session renewal | 30 a minute | address | `RateLimitingFilter` |
 | Changes (POST, PUT, PATCH, DELETE) | 60 a minute | user | `WriteBudgetLimiter` |
 | Heavy operations: exports, imports, uploads, file parsing, embeddings | 20 a minute | user | `CostlyOperationLimiter` |
 | Language model calls | 5 a minute, one at a time | user | `CostlyOperationLimiter`, `MlProxyService` |
 | Wrong passwords before a 15-minute lock | 5 | account | `LoginLockout` |
+| Wrong emailed codes (registration, deletion) before the code is void | 5 | code | `OrganizationRegistrationService`, `OrganizationDeletionService` |
 | Registration codes sent | one a minute, 5 in 24 hours | email address | `OrganizationRegistrationService` |
 | Deletion codes sent | one a minute | organization | `OrganizationDeletionService` |
 | Wrong registration or deletion codes | 5, then a new code is needed | the pending request | the two services above |
