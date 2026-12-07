@@ -45,6 +45,20 @@ import com.donatodev.bcm_backend.entity.Users;
 import com.donatodev.bcm_backend.repository.ContractHistoryRepository;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.UsersRepository;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.IntPredicate;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.provider.CsvSource;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import com.donatodev.bcm_backend.repository.ContractReminderRepository;
 
 /**
  * Unit tests for {@link ContractSchedulerService}.
@@ -79,9 +93,9 @@ class ContractSchedulerServiceTest {
     private static final Organization ORG = Organization.builder().id(uid(99)).name("Officine Prova").build();
 
     /** The mocked log still creates the in-app notification it is handed, as the real one does. */
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     void runInAppNotifications() {
-        org.mockito.Mockito.lenient().doAnswer(i -> {
+        lenient().doAnswer(i -> {
             ((Runnable) i.getArgument(1)).run();
             return null;
         }).when(reminderLog).notifyInApp(any(), any());
@@ -246,7 +260,7 @@ class ContractSchedulerServiceTest {
 
             org.mockito.ArgumentCaptor<String> body = org.mockito.ArgumentCaptor.forClass(String.class);
             verify(emailService).sendEmail(eq("anna@example.com"), anyString(), body.capture());
-            org.assertj.core.api.Assertions.assertThat(body.getValue())
+            assertThat(body.getValue())
                     .doesNotContain("<script>").doesNotContain("<i>Anna</i>").doesNotContain("CNT<1>")
                     .contains("&lt;script&gt;alert(1)&lt;/script&gt;")
                     .contains("&lt;i&gt;Anna&lt;/i&gt;")
@@ -383,7 +397,7 @@ class ContractSchedulerServiceTest {
         @Order(16)
         @DisplayName("Looks at the contracts ending from today to the furthest threshold, 30 days")
         void shouldQueryFromTodayToTheFurthestThreshold() {
-            LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+            LocalDate today = LocalDate.now(ZoneId.systemDefault());
             when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(Collections.emptyList());
 
@@ -400,7 +414,7 @@ class ContractSchedulerServiceTest {
         void shouldSendFinalNoticeForContractExpiringTomorrow() {
             Managers manager = buildManager(uid(1), "Final", "Test", "final@test.com");
             Contracts contract = buildContract(uid(1), "CNT-FINAL", "Customer", "Project", manager);
-            contract.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(1));
+            contract.setEndDate(LocalDate.now(ZoneId.systemDefault()).plusDays(1));
             when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract));
 
@@ -418,7 +432,7 @@ class ContractSchedulerServiceTest {
         void shouldSendUrgentNoticeForContractExpiring7Days() {
             Managers manager = buildManager(uid(1), "Urgent", "Test", "urgent@test.com");
             Contracts contract = buildContract(uid(1), "CNT-URGENT", "Customer", "Project", manager);
-            contract.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(7));
+            contract.setEndDate(LocalDate.now(ZoneId.systemDefault()).plusDays(7));
             when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract));
 
@@ -451,7 +465,7 @@ class ContractSchedulerServiceTest {
             c.setStatus(ContractStatus.ACTIVE);
             c.setOrganization(ORG);
             // At the 30-day threshold: tests that need another date set it.
-            c.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(30));
+            c.setEndDate(LocalDate.now(ZoneId.systemDefault()).plusDays(30));
             c.setStartDate(c.getEndDate().minusYears(1));
             c.setManager(manager);
             return c;
@@ -468,7 +482,7 @@ class ContractSchedulerServiceTest {
     @SuppressWarnings("unused")
     class VerifyTacitRenewal {
 
-        private final LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+        private final LocalDate today = LocalDate.now(ZoneId.systemDefault());
 
         private Contracts tacitContract(Integer noticeDays, Integer renewalMonths, LocalDate endDate) {
             Managers manager = new Managers();
@@ -585,7 +599,7 @@ class ContractSchedulerServiceTest {
                     eq("[BCM] Promemoria — restano 30 giorni per disdire il contratto MAN-2026"),
                     argThat(body -> body.contains("Termine di disdetta in arrivo")
                             && body.contains("Ultimo giorno per disdire:</span> <span class=\"value\">"
-                                    + today.plusDays(30).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                                    + today.plusDays(30).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
                             && body.contains("si rinnova automaticamente per altri 12 mesi")));
             verify(agentNotificationService).notifyNoticeDeadline(contract);
             verify(agentNotificationService, never()).notifyExpiringContract(any());
@@ -691,24 +705,24 @@ class ContractSchedulerServiceTest {
     @SuppressWarnings("unused")
     class VerifyReminderRecovery {
 
-        private final LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+        private final LocalDate today = LocalDate.now(ZoneId.systemDefault());
         /** The contract_reminders table: copies in and out, as a database would. */
-        private final java.util.Map<String, ContractReminder> table = new java.util.HashMap<>();
+        private final Map<String, ContractReminder> table = new HashMap<>();
         private int saves;
         /** Which save calls fail (1-based), as a database that goes away would. */
-        private java.util.function.IntPredicate failingSave = n -> false;
+        private IntPredicate failingSave = n -> false;
         private ContractSchedulerService service;
 
-        @org.junit.jupiter.api.BeforeEach
+        @BeforeEach
         void setUp() {
-            com.donatodev.bcm_backend.repository.ContractReminderRepository repository =
-                    org.mockito.Mockito.mock(com.donatodev.bcm_backend.repository.ContractReminderRepository.class);
+            ContractReminderRepository repository =
+                    mock(ContractReminderRepository.class);
             // Lenient: not every test reads or writes the table.
-            org.mockito.Mockito.lenient().when(repository.findByOrgIdAndContractIdAndKindAndTargetDateAndThresholdDays(
-                    any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
-                    .thenAnswer(i -> java.util.Optional.ofNullable(table.get(
+            lenient().when(repository.findByOrgIdAndContractIdAndKindAndTargetDateAndThresholdDays(
+                    any(), any(), any(), any(), anyInt()))
+                    .thenAnswer(i -> Optional.ofNullable(table.get(
                             row(i.getArgument(1), i.getArgument(2), i.getArgument(3), i.getArgument(4)))).map(this::copy));
-            org.mockito.Mockito.lenient().when(repository.save(any(ContractReminder.class))).thenAnswer(i -> {
+            lenient().when(repository.save(any(ContractReminder.class))).thenAnswer(i -> {
                 if (failingSave.test(++saves)) {
                     throw new IllegalStateException("database gone");
                 }
@@ -760,7 +774,7 @@ class ContractSchedulerServiceTest {
         }
 
         @ParameterizedTest(name = "{0} days left -> threshold {1}")
-        @org.junit.jupiter.params.provider.CsvSource({
+        @CsvSource({
                 "31,-1", "30,30", "27,30", "26,-1", "14,14", "11,14", "10,-1",
                 "7,7", "4,7", "3,-1", "2,-1", "1,1", "0,1", "-1,-1"})
         @DisplayName("A threshold is due on its day and up to 3 days later, never after the next one")
@@ -778,7 +792,7 @@ class ContractSchedulerServiceTest {
             verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
             verify(agentNotificationService, times(1)).notifyExpiringContract(any());
             assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
-            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+            assertThat(only().getAppNotifiedAt()).isNotNull();
         }
 
         @Test
@@ -819,7 +833,7 @@ class ContractSchedulerServiceTest {
 
             verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
             verify(agentNotificationService, times(2)).notifyExpiringContract(any());
-            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+            assertThat(only().getAppNotifiedAt()).isNotNull();
         }
 
         @Test
@@ -844,14 +858,14 @@ class ContractSchedulerServiceTest {
                     ContractReminder.builder().orgId(ORG.getId()).contractId(contract.getId())
                             .kind(ContractReminder.Kind.EXPIRY).targetDate(contract.getEndDate()).thresholdDays(14)
                             .attempts(1).emailStatus(ContractReminder.EmailStatus.PENDING)
-                            .lastAttemptAt(java.time.Instant.now()).build());
+                            .lastAttemptAt(Instant.now()).build());
 
             runTwice();
 
             verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
             verify(agentNotificationService, times(1)).notifyExpiringContract(any());
             assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
-            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+            assertThat(only().getAppNotifiedAt()).isNotNull();
         }
 
         @Test
@@ -866,7 +880,7 @@ class ContractSchedulerServiceTest {
 
             verify(agentNotificationService, times(2)).notifyExpiringContract(any());
             verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
-            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+            assertThat(only().getAppNotifiedAt()).isNotNull();
             assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
         }
 

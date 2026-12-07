@@ -301,12 +301,6 @@ public class ContractSchedulerService {
                 : "si rinnova automaticamente per altri " + months + " mesi";
     }
 
-    /**
-     * Sends a threshold-based reminder email to the manager, about the end
-     * date or, for a contract renewing tacitly, the last day to give notice.
-     *
-     * @param daysLeft days remaining until that date: a threshold, or fewer when sent late
-     */
     /** "restano 5 giorni per disdire il contratto X", "il contratto X scade domani"... */
     static String subjectLine(boolean notice, int daysLeft, String number) {
         if (notice) {
@@ -341,6 +335,12 @@ public class ContractSchedulerService {
         };
     }
 
+    /**
+     * Sends a threshold-based reminder email to the manager, about the end
+     * date or, for a contract renewing tacitly, the last day to give notice.
+     *
+     * @param daysLeft days remaining until that date: a threshold, or fewer when sent late
+     */
     private void sendReminderEmail(Contracts contract, Managers manager, int daysLeft, Kind kind) {
         boolean notice = kind == Kind.NOTICE_DEADLINE;
         String number = contract.getContractNumber();

@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -156,7 +157,7 @@ class OrganizationPurgeIT extends AbstractMySQLIntegrationTest {
     void finishesTheFilesOnALaterNight() {
         Seeded doomed = seed("Stuck");
         schedule(doomed.orgId(), "NOW() - INTERVAL 1 DAY");
-        org.mockito.Mockito.doThrow(new IllegalStateException("disk")).when(storage)
+        doThrow(new IllegalStateException("disk")).when(storage)
                 .deleteOrganizationFiles(org.mockito.ArgumentMatchers.eq(doomed.orgId()), org.mockito.ArgumentMatchers.any());
 
         assertThat(purgeService.purgeDueOrganizations()).isEqualTo(1);

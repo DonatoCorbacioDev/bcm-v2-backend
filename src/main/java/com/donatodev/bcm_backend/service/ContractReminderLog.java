@@ -49,6 +49,11 @@ public class ContractReminderLog {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Optional<ContractReminder> find(Key key) {
+        return lookup(key);
+    }
+
+    /** The row, in the caller's transaction (the writes below call this, not find). */
+    private Optional<ContractReminder> lookup(Key key) {
         return repository.findByOrgIdAndContractIdAndKindAndTargetDateAndThresholdDays(
                 key.orgId(), key.contractId(), key.kind(), key.targetDate(), key.thresholdDays());
     }
@@ -65,11 +70,11 @@ public class ContractReminderLog {
 
     /**
      * Writes an attempt before anything is sent. With {@code email}, the email
-     * becomes PENDING: if its outcome is never written, it is not sent again.
+     * becomes PENDING: if its outcome is never written, the next run sends it again.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void startAttempt(Key key, boolean email) {
-        ContractReminder reminder = find(key).orElseGet(() -> ContractReminder.builder()
+        ContractReminder reminder = lookup(key).orElseGet(() -> ContractReminder.builder()
                 .orgId(key.orgId()).contractId(key.contractId()).kind(key.kind())
                 .targetDate(key.targetDate()).thresholdDays(key.thresholdDays())
                 .build());
@@ -106,6 +111,6 @@ public class ContractReminderLog {
     }
 
     private ContractReminder recorded(Key key) {
-        return find(key).orElseThrow(() -> new IllegalStateException("No attempt recorded for this reminder"));
+        return lookup(key).orElseThrow(() -> new IllegalStateException("No attempt recorded for this reminder"));
     }
 }

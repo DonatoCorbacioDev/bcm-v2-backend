@@ -13,11 +13,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
@@ -37,7 +40,7 @@ import com.donatodev.bcm_backend.repository.ContractReminderRepository;
 @DisplayName("ContractReminderLog: which deadline reminders went out, per channel")
 class ContractReminderLogTest {
 
-    private static final LocalDate DEADLINE = LocalDate.of(2027, 3, 31);
+    private static final LocalDate DEADLINE = LocalDate.of(2027, Month.MARCH, 31);
     private static final ContractReminderLog.Key KEY =
             new ContractReminderLog.Key(uid(1), uid(2), Kind.NOTICE_DEADLINE, DEADLINE, 7);
 
@@ -109,9 +112,9 @@ class ContractReminderLogTest {
         assertThrows(IllegalStateException.class,
                 () -> log.notifyInApp(KEY, () -> { throw new IllegalStateException("down"); }));
         assertNull(row.getAppNotifiedAt());
-        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(row);
+        verify(repository, never()).save(row);
 
-        Runnable notification = org.mockito.Mockito.mock(Runnable.class);
+        Runnable notification = mock(Runnable.class);
         log.notifyInApp(KEY, notification);
         verify(notification).run();
         assertNotNull(row.getAppNotifiedAt());
