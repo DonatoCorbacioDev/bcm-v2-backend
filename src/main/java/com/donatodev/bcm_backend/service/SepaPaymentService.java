@@ -179,14 +179,31 @@ public class SepaPaymentService {
      * number with none of them falls back to the id.
      */
     static String fileNameFor(Contracts contract, LocalDate executionDate) {
-        String number = contract.getContractNumber() == null ? "" : contract.getContractNumber()
-                .replaceAll("[^A-Za-z0-9._-]+", "-")
-                .replaceAll("(^[-.]+)|([-.]+$)", "");
+        String number = contract.getContractNumber() == null ? ""
+                : contract.getContractNumber().replaceAll("[^A-Za-z0-9._-]+", "-");
         if (number.length() > MAX_FILE_NAME_NUMBER) {
             number = number.substring(0, MAX_FILE_NAME_NUMBER);
         }
+        number = trimDashesAndDots(number);
         String label = number.isEmpty() ? String.valueOf(contract.getId()) : number;
         return "sepa-" + label + "-" + executionDate + ".xml";
+    }
+
+    /** Drops leading and trailing dashes and dots, in one pass (no regex backtracking). */
+    private static String trimDashesAndDots(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && isDashOrDot(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && isDashOrDot(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end);
+    }
+
+    private static boolean isDashOrDot(char c) {
+        return c == '-' || c == '.';
     }
 
     @Transactional(readOnly = true)

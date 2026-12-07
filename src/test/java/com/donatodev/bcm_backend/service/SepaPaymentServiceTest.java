@@ -5,6 +5,7 @@ import java.util.UUID;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Month;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -124,7 +125,7 @@ class SepaPaymentServiceTest {
     @DisplayName("fileNameFor")
     class FileNameFor {
 
-        private final LocalDate date = LocalDate.of(2026, 12, 6);
+        private final LocalDate date = LocalDate.of(2026, Month.DECEMBER, 6);
 
         private Contracts withNumber(String number) {
             Contracts c = fakeContract();
@@ -150,6 +151,13 @@ class SepaPaymentServiceTest {
         void cutsLongNumber() {
             String name = SepaPaymentService.fileNameFor(withNumber("A".repeat(200)), date);
             assertEquals("sepa-" + "A".repeat(60) + "-2026-12-06.xml", name);
+        }
+
+        @Test
+        @DisplayName("leaves no dash at the cut")
+        void noDashAtCut() {
+            String name = SepaPaymentService.fileNameFor(withNumber("A".repeat(59) + "/B"), date);
+            assertEquals("sepa-" + "A".repeat(59) + "-2026-12-06.xml", name);
         }
 
         @Test
