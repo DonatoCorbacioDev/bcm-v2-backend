@@ -60,13 +60,17 @@ public class AgentNotificationService {
     public void notifyExpiringContract(Contracts contract) {
         managerUser(contract).ifPresent(user -> {
             long daysLeft = ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), contract.getEndDate());
-            String dayWord = daysLeft == 1 ? " giorno (" : " giorni (";
+            String when = switch ((int) daysLeft) {
+                case 0 -> "oggi";
+                case 1 -> "tra 1 giorno";
+                default -> "tra " + daysLeft + " giorni";
+            };
             notificationService.createForUser(
                     user.getId(),
                     user.getOrganization().getId(),
                     "Contratto in scadenza",
-                    CONTRACT_PREFIX + contract.getContractNumber() + " scade tra " + daysLeft
-                            + dayWord + contract.getCounterparty().getName() + ")",
+                    CONTRACT_PREFIX + contract.getContractNumber() + " scade " + when
+                            + " (" + contract.getCounterparty().getName() + ")",
                     NotificationType.WARNING
             );
         });
@@ -78,12 +82,16 @@ public class AgentNotificationService {
 
         managerUser(contract).ifPresent(user -> {
             long daysLeft = ChronoUnit.DAYS.between(LocalDate.now(ZoneId.systemDefault()), contract.noticeDeadline());
-            String dayWord = daysLeft == 1 ? " giorno" : " giorni";
+            String left = switch ((int) daysLeft) {
+                case 0 -> "Oggi è l'ultimo giorno";
+                case 1 -> "Resta 1 giorno";
+                default -> "Restano " + daysLeft + " giorni";
+            };
             notificationService.createForUser(
                     user.getId(),
                     user.getOrganization().getId(),
                     "Termine di disdetta in arrivo",
-                    (daysLeft == 1 ? "Resta " : "Restano ") + daysLeft + dayWord + " per disdire il contratto " + contract.getContractNumber()
+                    left + " per disdire il contratto " + contract.getContractNumber()
                             + " (" + contract.getCounterparty().getName() + "), poi si rinnova automaticamente",
                     NotificationType.WARNING
             );

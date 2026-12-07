@@ -58,6 +58,7 @@ public class OrganizationPurgeService {
      */
     static final List<String> DELETE_STATEMENTS = List.of(
             "DELETE FROM contract_terms_analyses WHERE org_id = ?",
+            "DELETE FROM contract_reminders WHERE org_id = ?",
             "DELETE FROM contracts WHERE organization_id = ?",
             "DELETE FROM financial_values WHERE organization_id = ?",
             "DELETE FROM electronic_invoices WHERE org_id = ?",

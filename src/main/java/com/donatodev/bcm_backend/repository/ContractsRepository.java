@@ -360,14 +360,15 @@ public interface ContractsRepository extends JpaRepository<Contracts, UUID> {
     List<Contracts> findByStatusAndEndDateBefore(ContractStatus status, LocalDate endDate);
 
     /**
-     * Finds all contracts with the given status whose end date falls exactly on the specified date.
+     * Finds all contracts with the given status whose end date falls between the two dates, both included.
      * Used by the scheduler to send threshold-based expiration notifications (30/14/7/1 days).
      *
-     * @param status  the contract status to filter by
-     * @param endDate the exact end date to match
+     * @param status the contract status to filter by
+     * @param from   the first end date to match
+     * @param to     the last end date to match
      * @return list of matching contracts
      */
-    List<Contracts> findByStatusAndEndDate(ContractStatus status, LocalDate endDate);
+    List<Contracts> findByStatusAndEndDateBetween(ContractStatus status, LocalDate from, LocalDate to);
 
     @Query("""
             SELECT COUNT(c) FROM Contracts c

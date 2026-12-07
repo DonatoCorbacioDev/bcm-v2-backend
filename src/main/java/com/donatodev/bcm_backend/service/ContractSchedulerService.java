@@ -13,6 +13,8 @@ import java.time.temporal.ChronoUnit;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import com.donatodev.bcm_backend.entity.ContractHistory;
+import com.donatodev.bcm_backend.entity.ContractReminder;
+import com.donatodev.bcm_backend.entity.ContractReminder.Kind;
 import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Managers;
@@ -42,25 +46,35 @@ public class ContractSchedulerService {
 
     private static final Logger logger = LoggerFactory.getLogger(ContractSchedulerService.class);
     private static final Pattern CRLF_PATTERN = Pattern.compile("[\r\n]");
-    private static final int[] NOTIFICATION_THRESHOLDS = {30, 14, 7, 1};
+    /** Days before the date that matters, smallest first. */
+    private static final int[] NOTIFICATION_THRESHOLDS = {1, 7, 14, 30};
+    /**
+     * How late a missed threshold is still sent: a reminder due on a day the
+     * server was down goes out up to 3 days later (the 1-day one until the
+     * day itself), never after the next threshold has come.
+     */
+    static final int CATCH_UP_DAYS = 3;
 
     private final ContractsRepository contractsRepository;
     private final ContractHistoryRepository contractHistoryRepository;
     private final UsersRepository usersRepository;
     private final IEmailService emailService;
     private final AgentNotificationService agentNotificationService;
+    private final ContractReminderLog reminderLog;
 
     public ContractSchedulerService(
             ContractsRepository contractsRepository,
             ContractHistoryRepository contractHistoryRepository,
             UsersRepository usersRepository,
             IEmailService emailService,
-            AgentNotificationService agentNotificationService) {
+            AgentNotificationService agentNotificationService,
+            ContractReminderLog reminderLog) {
         this.contractsRepository = contractsRepository;
         this.contractHistoryRepository = contractHistoryRepository;
         this.usersRepository = usersRepository;
         this.emailService = emailService;
         this.agentNotificationService = agentNotificationService;
+        this.reminderLog = reminderLog;
     }
 
     /**
@@ -74,14 +88,15 @@ public class ContractSchedulerService {
     }
 
     /**
-     * Sends threshold-based reminder emails to managers, exactly at 30, 14, 7
-     * and 1 day(s) before the date that matters — never more than once per
-     * threshold, preventing daily spam. For a contract that renews tacitly
-     * with a stated notice period that date is the last day to give notice
-     * (by its end date it would already be too late), otherwise the end date.
-     * Runs every day at 9:00 AM.
+     * Sends threshold-based reminder emails to managers at 30, 14, 7 and 1
+     * day(s) before the date that matters, each once (ContractReminderLog).
+     * For a contract that renews tacitly with a stated notice period that date
+     * is the last day to give notice (by its end date it would already be too
+     * late), otherwise the end date. Runs every hour from 9 to 18: a failed
+     * email is tried again the next hour, and a reminder missed while the
+     * server was down goes out late (CATCH_UP_DAYS) rather than never.
      */
-    @Scheduled(cron = "0 0 9 * * *")
+    @Scheduled(cron = "0 0 9-18 * * *")
     @Transactional
     public void sendExpirationNotifications() {
         logger.info("Starting contract expiration notifications check...");
@@ -89,30 +104,32 @@ public class ContractSchedulerService {
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         int notificationsSent = 0;
 
-        for (int days : NOTIFICATION_THRESHOLDS) {
-            LocalDate targetDate = today.plusDays(days);
-            List<Contracts> contracts = contractsRepository.findByStatusAndEndDate(
-                    ContractStatus.ACTIVE, targetDate);
-
-            for (Contracts contract : contracts) {
-                // Reminded about its notice deadline instead, below.
-                if (contract.noticeDeadline() != null) {
-                    continue;
-                }
-                notificationsSent += processContractForThreshold(contract, days, ReminderKind.EXPIRY);
+        int furthest = NOTIFICATION_THRESHOLDS[NOTIFICATION_THRESHOLDS.length - 1];
+        for (Contracts contract : contractsRepository.findByStatusAndEndDateBetween(
+                ContractStatus.ACTIVE, today, today.plusDays(furthest))) {
+            // Reminded about its notice deadline instead, below.
+            if (contract.noticeDeadline() == null) {
+                notificationsSent += remind(contract, Kind.EXPIRY, contract.getEndDate(), today);
             }
         }
-
         for (Contracts contract : contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE)) {
-            long daysToDeadline = ChronoUnit.DAYS.between(today, contract.noticeDeadline());
-            for (int days : NOTIFICATION_THRESHOLDS) {
-                if (daysToDeadline == days) {
-                    notificationsSent += processContractForThreshold(contract, days, ReminderKind.NOTICE_DEADLINE);
-                }
-            }
+            notificationsSent += remind(contract, Kind.NOTICE_DEADLINE, contract.noticeDeadline(), today);
         }
 
         logger.info("Expiration notifications completed. {} notifications sent.", notificationsSent);
+    }
+
+    /**
+     * The threshold a date this many days away falls under, if a reminder is
+     * due: on the threshold day itself or up to CATCH_UP_DAYS after it.
+     */
+    static OptionalInt dueThreshold(long daysLeft) {
+        for (int threshold : NOTIFICATION_THRESHOLDS) {
+            if (daysLeft <= threshold && daysLeft >= Math.max(0, threshold - CATCH_UP_DAYS)) {
+                return OptionalInt.of(threshold);
+            }
+        }
+        return OptionalInt.empty();
     }
 
     /**
@@ -125,25 +142,49 @@ public class ContractSchedulerService {
         performExpirationCheck();
     }
 
-    private int processContractForThreshold(Contracts contract, int days, ReminderKind kind) {
+    private int remind(Contracts contract, Kind kind, LocalDate date, LocalDate today) {
+        int daysLeft = (int) ChronoUnit.DAYS.between(today, date);
+        OptionalInt threshold = dueThreshold(daysLeft);
+        if (threshold.isEmpty()) {
+            return 0;
+        }
+        ContractReminderLog.Key key = new ContractReminderLog.Key(contract.getOrganization().getId(),
+                contract.getId(), kind, date, threshold.getAsInt());
+        Optional<ContractReminder> previous = reminderLog.find(key);
+        if (previous.isPresent() && ContractReminderLog.isSettled(previous.get())) {
+            return 0;
+        }
         Managers manager = contract.getManager();
         String safeContractNumber = CRLF_PATTERN.matcher(contract.getContractNumber()).replaceAll("_");
         if (manager == null || manager.getEmail() == null) {
             logger.warn("Contract {} has no manager assigned or manager has no email", safeContractNumber);
             return 0;
         }
-        int sent = 0;
+        boolean sent = false;
         try {
-            sendReminderEmail(contract, manager, days, kind);
-            sent = 1;
+            sendReminderEmail(contract, manager, daysLeft, kind);
+            sent = true;
             String safeEmail = CRLF_PATTERN.matcher(manager.getEmail()).replaceAll("_");
             logger.info("{} notification sent for contract: {} ({}d) to manager: {}",
-                    kind, safeContractNumber, days, safeEmail);
+                    kind, safeContractNumber, daysLeft, safeEmail);
         } catch (Exception e) {
-            logger.error("Failed to send expiration notification for contract: {}", safeContractNumber, e);
+            logger.error("Failed to send expiration notification for contract: {}, will retry", safeContractNumber, e);
+        }
+        // In the app once, on the first try: a retry is about the email only.
+        if (previous.isEmpty()) {
+            notifyInApp(contract, kind, safeContractNumber);
         }
         try {
-            if (kind == ReminderKind.NOTICE_DEADLINE) {
+            reminderLog.recordAttempt(key, sent);
+        } catch (RuntimeException e) {
+            logger.error("Reminder for contract {} could not be recorded: {}", safeContractNumber, e.getClass().getSimpleName(), e);
+        }
+        return sent ? 1 : 0;
+    }
+
+    private void notifyInApp(Contracts contract, Kind kind, String safeContractNumber) {
+        try {
+            if (kind == Kind.NOTICE_DEADLINE) {
                 agentNotificationService.notifyNoticeDeadline(contract);
             } else {
                 agentNotificationService.notifyExpiringContract(contract);
@@ -151,7 +192,6 @@ public class ContractSchedulerService {
         } catch (Exception e) {
             logger.error("Failed to create in-app notification for contract: {}", safeContractNumber, e);
         }
-        return sent;
     }
 
     /**
@@ -222,9 +262,6 @@ public class ContractSchedulerService {
         }
     }
 
-    /** Which date a reminder is about. */
-    enum ReminderKind { EXPIRY, NOTICE_DEADLINE }
-
     /** "si rinnova automaticamente per altri 12 mesi", in the singular for one month. */
     static String renewalPhrase(Integer months) {
         if (months == null) {
@@ -239,10 +276,44 @@ public class ContractSchedulerService {
      * Sends a threshold-based reminder email to the manager, about the end
      * date or, for a contract renewing tacitly, the last day to give notice.
      *
-     * @param daysLeft exact days remaining until that date (one of: 30, 14, 7, 1)
+     * @param daysLeft days remaining until that date: a threshold, or fewer when sent late
      */
-    private void sendReminderEmail(Contracts contract, Managers manager, int daysLeft, ReminderKind kind) {
-        boolean notice = kind == ReminderKind.NOTICE_DEADLINE;
+    /** "restano 5 giorni per disdire il contratto X", "il contratto X scade domani"... */
+    static String subjectLine(boolean notice, int daysLeft, String number) {
+        if (notice) {
+            return switch (daysLeft) {
+                case 0 -> String.format("oggi è l'ultimo giorno per disdire il contratto %s", number);
+                case 1 -> String.format("domani è l'ultimo giorno per disdire il contratto %s", number);
+                default -> String.format("restano %d giorni per disdire il contratto %s", daysLeft, number);
+            };
+        }
+        return switch (daysLeft) {
+            case 0 -> String.format("il contratto %s scade oggi", number);
+            case 1 -> String.format("il contratto %s scade domani", number);
+            default -> String.format("il contratto %s scade tra %d giorni", number, daysLeft);
+        };
+    }
+
+    /** "Restano <strong>5 giorni</strong>", "Oggi è <strong>l'ultimo giorno</strong>". */
+    static String noticeBanner(int daysLeft) {
+        return switch (daysLeft) {
+            case 0 -> "Oggi è <strong>l'ultimo giorno</strong>";
+            case 1 -> "Resta <strong>1 giorno</strong>";
+            default -> "Restano <strong>" + daysLeft + " giorni</strong>";
+        };
+    }
+
+    /** "tra <strong>5 giorni</strong>", "<strong>oggi</strong>". */
+    static String expiryWhen(int daysLeft) {
+        return switch (daysLeft) {
+            case 0 -> "<strong>oggi</strong>";
+            case 1 -> "tra <strong>1 giorno</strong>";
+            default -> "tra <strong>" + daysLeft + " giorni</strong>";
+        };
+    }
+
+    private void sendReminderEmail(Contracts contract, Managers manager, int daysLeft, Kind kind) {
+        boolean notice = kind == Kind.NOTICE_DEADLINE;
         String number = contract.getContractNumber();
         String headerColor;
         String bannerBg;
@@ -270,16 +341,7 @@ public class ContractSchedulerService {
             urgencyText = "Promemoria";
         }
 
-        String subject;
-        if (notice) {
-            subject = subjectPrefix + (daysLeft <= 1
-                    ? String.format("domani è l'ultimo giorno per disdire il contratto %s", number)
-                    : String.format("restano %d giorni per disdire il contratto %s", daysLeft, number));
-        } else {
-            subject = subjectPrefix + (daysLeft <= 1
-                    ? String.format("il contratto %s scade domani", number)
-                    : String.format("il contratto %s scade tra %d giorni", number, daysLeft));
-        }
+        String subject = subjectPrefix + subjectLine(notice, daysLeft, number);
 
         DateTimeFormatter italianDate = DateTimeFormatter.ofPattern("dd/MM/yyyy");
         String firstName = HtmlUtils.htmlEscape(manager.getFirstName());
@@ -290,7 +352,6 @@ public class ContractSchedulerService {
                 ? HtmlUtils.htmlEscape(contract.getProjectName())
                 : "";
         String expirationDate = contract.getEndDate().format(italianDate);
-        String dayWord = daysLeft == 1 ? " giorno" : " giorni";
 
         String title;
         String bannerText;
@@ -299,8 +360,7 @@ public class ContractSchedulerService {
         if (notice) {
             String renewal = renewalPhrase(contract.getRenewalMonths());
             title = "Termine di disdetta in arrivo";
-            bannerText = (daysLeft == 1 ? "Resta" : "Restano") + " <strong>" + daysLeft + dayWord + "</strong> per disdire il contratto seguente: "
-                    + "dopo, " + renewal + ".";
+            bannerText = noticeBanner(daysLeft) + " per disdire il contratto seguente: dopo, " + renewal + ".";
             dateRows = "<div class=\"detail\"><span class=\"label\">Ultimo giorno per disdire:</span>"
                     + " <span class=\"value\">" + contract.noticeDeadline().format(italianDate) + "</span></div>"
                     + "<div class=\"detail\"><span class=\"label\">Data di scadenza:</span>"
@@ -311,7 +371,7 @@ public class ContractSchedulerService {
                     + "e invia la disdetta entro il termine.";
         } else {
             title = "Contratto in scadenza";
-            bannerText = "Il contratto seguente scade tra <strong>" + daysLeft + dayWord + "</strong>.";
+            bannerText = "Il contratto seguente scade " + expiryWhen(daysLeft) + ".";
             dateRows = "<div class=\"detail\"><span class=\"label\">Data di scadenza:</span>"
                     + " <span class=\"value\">" + expirationDate + "</span></div>";
             closing = "Verifica il contratto e intervieni prima della data di scadenza.";

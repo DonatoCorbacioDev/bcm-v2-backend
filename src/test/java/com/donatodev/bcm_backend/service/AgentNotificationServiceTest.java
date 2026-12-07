@@ -462,6 +462,40 @@ class AgentNotificationServiceTest {
         }
 
         @Test
+        @DisplayName("says it is the last day when the reminder goes out on the day itself")
+        void noticeDeadlineToday() {
+            userInOrg();
+
+            agentNotificationService.notifyNoticeDeadline(renewing(manager(), LocalDate.now().plusDays(30), 30));
+
+            verify(notificationService).createForUser(any(UUID.class), any(UUID.class), anyString(),
+                    contains("Oggi è l'ultimo giorno per disdire il contratto NRT-119"), any());
+        }
+
+        @Test
+        @DisplayName("says a contract ending today ends today")
+        void expiresToday() {
+            userInOrg();
+            Contracts contract = renewing(manager(), LocalDate.now(), null);
+
+            agentNotificationService.notifyExpiringContract(contract);
+
+            verify(notificationService).createForUser(any(UUID.class), any(UUID.class), anyString(),
+                    contains("NRT-119 scade oggi (Rossi Impianti)"), any());
+        }
+
+        @Test
+        @DisplayName("counts the days in the plural for a contract ending later")
+        void expiresInDays() {
+            userInOrg();
+
+            agentNotificationService.notifyExpiringContract(renewing(manager(), LocalDate.now().plusDays(14), null));
+
+            verify(notificationService).createForUser(any(UUID.class), any(UUID.class), anyString(),
+                    contains("NRT-119 scade tra 14 giorni (Rossi Impianti)"), any());
+        }
+
+        @Test
         @DisplayName("sends nothing without a notice deadline, a manager, an email, a user or an organization")
         void noticeDeadlineNobodyToTell() {
             agentNotificationService.notifyNoticeDeadline(renewing(manager(), LocalDate.now().plusDays(40), null));

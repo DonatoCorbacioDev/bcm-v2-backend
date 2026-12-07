@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.donatodev.bcm_backend.entity.ContractReminder;
 import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Counterparty;
@@ -69,8 +70,13 @@ class ContractSchedulerServiceTest {
     @Mock
     private AgentNotificationService agentNotificationService;
 
+    @Mock
+    private ContractReminderLog reminderLog;
+
     @InjectMocks
     private ContractSchedulerService schedulerService;
+
+    private static final Organization ORG = Organization.builder().id(uid(99)).name("Officine Prova").build();
 
     @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -223,7 +229,7 @@ class ContractSchedulerServiceTest {
         void reminderEncodesUserText() {
             Managers manager = buildManager(uid(1), "<i>Anna</i>", "O'Brien & Co", "anna@example.com");
             Contracts contract = buildContract(uid(1), "CNT<1>", "<script>alert(1)</script>", "\"Progetto\"", manager);
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
 
@@ -248,14 +254,14 @@ class ContractSchedulerServiceTest {
             Contracts expiringContract = buildContract(uid(1), "CNT-2025-EXPIRING", "Test Customer", "Test Project", manager);
 
             // First threshold (30 days) returns the contract; the rest return empty
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(expiringContract))
                     .thenReturn(Collections.emptyList());
 
             schedulerService.sendExpirationNotifications();
 
-            verify(contractsRepository, times(4)).findByStatusAndEndDate(
-                    eq(ContractStatus.ACTIVE), any(LocalDate.class));
+            verify(contractsRepository).findByStatusAndEndDateBetween(
+                    eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class));
             verify(emailService).sendEmail(
                     eq("john.doe@example.com"),
                     contains("CNT-2025-EXPIRING"),
@@ -268,7 +274,7 @@ class ContractSchedulerServiceTest {
         void shouldNotSendNotificationWhenContractHasNoManager() {
             Contracts contractWithoutManager = buildContract(uid(1), "CNT-NO-MANAGER", "Test", null, null);
 
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contractWithoutManager))
                     .thenReturn(Collections.emptyList());
 
@@ -284,7 +290,7 @@ class ContractSchedulerServiceTest {
             Managers managerWithoutEmail = buildManager(uid(1), "Jane", "Smith", null);
             Contracts contract = buildContract(uid(1), "CNT-NO-EMAIL", "Test", null, managerWithoutEmail);
 
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
 
@@ -300,7 +306,7 @@ class ContractSchedulerServiceTest {
             Managers manager = buildManager(uid(1), "Test", "User", "test@example.com");
             Contracts contract = buildContract(uid(1), "CNT-ERROR", "Error Test", "Error Project", manager);
 
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
 
@@ -321,7 +327,7 @@ class ContractSchedulerServiceTest {
             Contracts contract2 = buildContract(uid(2), "CNT-002", "Customer 2", "Project 2", manager2);
 
             // Both contracts at 30-day threshold
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract1, contract2))
                     .thenReturn(Collections.emptyList());
 
@@ -339,7 +345,7 @@ class ContractSchedulerServiceTest {
             Managers manager = buildManager(uid(1), "John", "Doe", "john.doe@example.com");
             Contracts contract = buildContract(uid(1), "CNT-NO-PROJECT", "Test Customer", null, manager);
 
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
 
@@ -355,7 +361,7 @@ class ContractSchedulerServiceTest {
             Managers manager = buildManager(uid(1), "Error", "Test", "error@test.com");
             Contracts contract = buildContract(uid(1), "CNT-INAPP-ERROR", "Test Customer", "Test Project", manager);
 
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
             doThrow(new RuntimeException("In-app notification failed"))
@@ -366,15 +372,16 @@ class ContractSchedulerServiceTest {
 
         @Test
         @Order(16)
-        @DisplayName("Should query exactly the 4 threshold dates and no others")
-        void shouldQueryExactlyFourThresholds() {
-            when(contractsRepository.findByStatusAndEndDate(any(ContractStatus.class), any(LocalDate.class)))
+        @DisplayName("Looks at the contracts ending from today to the furthest threshold, 30 days")
+        void shouldQueryFromTodayToTheFurthestThreshold() {
+            LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+            when(contractsRepository.findByStatusAndEndDateBetween(any(ContractStatus.class), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(Collections.emptyList());
 
             schedulerService.sendExpirationNotifications();
 
-            verify(contractsRepository, times(4))
-                    .findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class));
+            verify(contractsRepository)
+                    .findByStatusAndEndDateBetween(ContractStatus.ACTIVE, today, today.plusDays(30));
             verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
         }
 
@@ -384,13 +391,9 @@ class ContractSchedulerServiceTest {
         void shouldSendFinalNoticeForContractExpiringTomorrow() {
             Managers manager = buildManager(uid(1), "Final", "Test", "final@test.com");
             Contracts contract = buildContract(uid(1), "CNT-FINAL", "Customer", "Project", manager);
-
-            // Only the 1-day threshold (4th call) returns the contract
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
-                    .thenReturn(Collections.emptyList())  // 30-day
-                    .thenReturn(Collections.emptyList())  // 14-day
-                    .thenReturn(Collections.emptyList())  // 7-day
-                    .thenReturn(List.of(contract));       // 1-day
+            contract.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(1));
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
 
@@ -406,13 +409,9 @@ class ContractSchedulerServiceTest {
         void shouldSendUrgentNoticeForContractExpiring7Days() {
             Managers manager = buildManager(uid(1), "Urgent", "Test", "urgent@test.com");
             Contracts contract = buildContract(uid(1), "CNT-URGENT", "Customer", "Project", manager);
-
-            // Only the 7-day threshold (3rd call) returns the contract
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
-                    .thenReturn(Collections.emptyList())  // 30-day
-                    .thenReturn(Collections.emptyList())  // 14-day
-                    .thenReturn(List.of(contract))        // 7-day
-                    .thenReturn(Collections.emptyList()); // 1-day
+            contract.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(7));
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
 
@@ -441,8 +440,10 @@ class ContractSchedulerServiceTest {
             c.setCounterparty(Counterparty.builder().name(customerName).type(CounterpartyType.CUSTOMER).build());
             c.setProjectName(projectName);
             c.setStatus(ContractStatus.ACTIVE);
-            c.setStartDate(LocalDate.of(2026, Month.DECEMBER, 15));
-            c.setEndDate(LocalDate.of(2027, Month.JULY, 15));
+            c.setOrganization(ORG);
+            // At the 30-day threshold: tests that need another date set it.
+            c.setEndDate(LocalDate.now(java.time.ZoneId.systemDefault()).plusDays(30));
+            c.setStartDate(c.getEndDate().minusYears(1));
             c.setManager(manager);
             return c;
         }
@@ -473,7 +474,7 @@ class ContractSchedulerServiceTest {
                     .status(ContractStatus.ACTIVE)
                     .startDate(endDate.minusYears(1)).endDate(endDate)
                     .autoRenew(true).noticeDays(noticeDays).renewalMonths(renewalMonths)
-                    .manager(manager)
+                    .manager(manager).organization(ORG)
                     .build();
         }
 
@@ -586,7 +587,7 @@ class ContractSchedulerServiceTest {
         void skipsTheEndDateReminder() {
             // End date in 30 days, so its deadline (60 days ago) has passed: no reminder at all.
             Contracts contract = tacitContract(90, 12, today.plusDays(30));
-            when(contractsRepository.findByStatusAndEndDate(eq(ContractStatus.ACTIVE), any(LocalDate.class)))
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
                     .thenReturn(List.of(contract))
                     .thenReturn(Collections.emptyList());
 
@@ -650,5 +651,168 @@ class ContractSchedulerServiceTest {
                     eq("[BCM] Ultimo avviso — domani è l'ultimo giorno per disdire il contratto MAN-2026"),
                     anyString());
         }
+
+        @Test
+        @DisplayName("On the last day itself, a missed final reminder still goes out: 'oggi è l'ultimo giorno'")
+        void finalNoticeOnTheDayItself() {
+            Contracts contract = tacitContract(90, 12, today.plusDays(90)); // deadline today
+            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+                    .thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(
+                    eq("anna@example.com"),
+                    eq("[BCM] Ultimo avviso — oggi è l'ultimo giorno per disdire il contratto MAN-2026"),
+                    argThat(body -> body.contains("Oggi è <strong>l'ultimo giorno</strong> per disdire")));
+            verify(reminderLog).recordAttempt(new ContractReminderLog.Key(ORG.getId(), contract.getId(),
+                    ContractReminder.Kind.NOTICE_DEADLINE, today, 1), true);
+        }
+    }
+
+    /**
+     * Reminders are recorded (ContractReminderLog): one missed while the server
+     * was down goes out late, a failed email is tried again, none goes twice.
+     */
+    @Nested
+    @DisplayName("Unit Test: missed and failed reminders")
+    @SuppressWarnings("unused")
+    class VerifyReminderRecovery {
+
+        private final LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+
+        private Contracts endingIn(int days) {
+            Managers manager = new Managers();
+            manager.setId(uid(1));
+            manager.setFirstName("Anna");
+            manager.setLastName("Verdi");
+            manager.setEmail("anna@example.com");
+            return Contracts.builder()
+                    .id(uid(20)).contractNumber("FOR-2026")
+                    .counterparty(Counterparty.builder().name("Rossi Forniture").type(CounterpartyType.SUPPLIER).build())
+                    .status(ContractStatus.ACTIVE)
+                    .startDate(today.minusYears(1)).endDate(today.plusDays(days))
+                    .manager(manager).organization(ORG)
+                    .build();
+        }
+
+        private ContractReminderLog.Key key(Contracts contract, int threshold) {
+            return new ContractReminderLog.Key(ORG.getId(), contract.getId(), ContractReminder.Kind.EXPIRY,
+                    contract.getEndDate(), threshold);
+        }
+
+        @ParameterizedTest(name = "{0} days left -> threshold {1}")
+        @org.junit.jupiter.params.provider.CsvSource({
+                "31,-1", "30,30", "27,30", "26,-1", "14,14", "11,14", "10,-1",
+                "7,7", "4,7", "3,-1", "2,-1", "1,1", "0,1", "-1,-1"})
+        @DisplayName("A threshold is due on its day and up to 3 days later, never after the next one")
+        void dueThreshold(long daysLeft, int expected) {
+            assertEquals(expected, ContractSchedulerService.dueThreshold(daysLeft).orElse(-1));
+        }
+
+        @Test
+        @DisplayName("A 30-day reminder missed while the server was down goes out 2 days late, with the real count")
+        void sendsAMissedReminderLate() {
+            Contracts contract = endingIn(28);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"),
+                    eq("[BCM] Promemoria — il contratto FOR-2026 scade tra 28 giorni"), anyString());
+            verify(agentNotificationService).notifyExpiringContract(contract);
+            verify(reminderLog).recordAttempt(key(contract, 30), true);
+        }
+
+        @Test
+        @DisplayName("A reminder already sent is not sent again, by email or in the app")
+        void neverSendsTwice() {
+            Contracts contract = endingIn(30);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+            when(reminderLog.find(key(contract, 30))).thenReturn(java.util.Optional.of(
+                    ContractReminder.builder().attempts(1).emailSentAt(java.time.Instant.now()).build()));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
+            verify(agentNotificationService, never()).notifyExpiringContract(any());
+            verify(reminderLog, never()).recordAttempt(any(), org.mockito.ArgumentMatchers.anyBoolean());
+        }
+
+        @Test
+        @DisplayName("A failed email is recorded as not sent, so the next run tries again")
+        void recordsAFailedEmail() {
+            Contracts contract = endingIn(7);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+            doThrow(new IllegalStateException("smtp down")).when(emailService).sendEmail(anyString(), anyString(), anyString());
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(reminderLog).recordAttempt(key(contract, 7), false);
+        }
+
+        @Test
+        @DisplayName("A retry sends the email but doesn't repeat the in-app notification")
+        void retriesTheEmailOnly() {
+            Contracts contract = endingIn(7);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+            when(reminderLog.find(key(contract, 7))).thenReturn(java.util.Optional.of(
+                    ContractReminder.builder().attempts(1).build()));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, never()).notifyExpiringContract(any());
+            verify(reminderLog).recordAttempt(key(contract, 7), true);
+        }
+
+        @Test
+        @DisplayName("After 10 failed tries the reminder is given up")
+        void givesUpAfterTenTries() {
+            Contracts contract = endingIn(7);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+            when(reminderLog.find(key(contract, 7))).thenReturn(java.util.Optional.of(
+                    ContractReminder.builder().attempts(ContractReminderLog.MAX_EMAIL_ATTEMPTS).build()));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("A reminder that can't be recorded doesn't stop the others")
+        void survivesARecordingFailure() {
+            Contracts first = endingIn(30);
+            Contracts second = endingIn(14);
+            second.setId(uid(21));
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(first, second));
+            doThrow(new IllegalStateException("db down")).when(reminderLog).recordAttempt(key(first, 30), true);
+
+            assertDoesNotThrow(() -> schedulerService.sendExpirationNotifications());
+
+            verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(reminderLog).recordAttempt(key(second, 14), true);
+        }
+
+        @Test
+        @DisplayName("A contract ending today gets 'scade oggi', in the email and its subject")
+        void endsToday() {
+            Contracts contract = endingIn(0);
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"),
+                    eq("[BCM] Ultimo avviso — il contratto FOR-2026 scade oggi"),
+                    argThat(body -> body.contains("Il contratto seguente scade <strong>oggi</strong>.")));
+        }
     }
 }
+
