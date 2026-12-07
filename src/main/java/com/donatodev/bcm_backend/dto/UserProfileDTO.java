@@ -30,6 +30,8 @@ public record UserProfileDTO(
     // The person's first name, from their manager profile (null without one):
     // what the app greets them with, instead of the username.
     String firstName,
+    // The last name too: a cancellation letter is signed with both.
+    String lastName,
     // True for the public demo login: the profile page shows password and
     // two-factor as disabled instead of forms the backend would refuse.
     boolean demoAccount

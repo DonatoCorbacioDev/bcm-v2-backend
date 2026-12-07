@@ -349,6 +349,7 @@ public class UserService {
 				user.isCanApproveContracts(),
 				organization != null ? organization.getName() : null,
 				user.getManager() != null ? user.getManager().getFirstName() : null,
+				user.getManager() != null ? user.getManager().getLastName() : null,
 				demoLockedUsername != null && !demoLockedUsername.isBlank()
 						&& demoLockedUsername.trim().equals(user.getUsername())
 		);

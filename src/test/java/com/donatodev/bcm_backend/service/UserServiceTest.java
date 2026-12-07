@@ -712,6 +712,7 @@ class UserServiceTest {
             when(usersRepository.findByUsername("demo")).thenReturn(Optional.of(user));
 
             assertEquals("Marco", userService.getCurrentUserProfile().firstName());
+            assertEquals("Bellini", userService.getCurrentUserProfile().lastName());
             assertFalse(userService.getCurrentUserProfile().demoAccount(), "no demo account configured");
 
             org.springframework.test.util.ReflectionTestUtils.setField(userService, "demoLockedUsername", "demo");
