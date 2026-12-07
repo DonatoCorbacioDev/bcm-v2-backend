@@ -167,6 +167,50 @@ class TransactionIntegrityIT extends AbstractMySQLIntegrationTest {
         }
 
         @Test
+        @DisplayName("a saved edit answers with the new version, so the next edit from that answer is accepted")
+        void answerCarriesTheNewVersion() throws Exception {
+            String read = mvc.perform(get("/contracts/" + contractId).header("Authorization", "Bearer " + adminToken))
+                    .andReturn().getResponse().getContentAsString();
+            long version = JSON.readTree(read).path("version").asLong();
+
+            String saved = mvc.perform(put("/contracts/" + contractId)
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(contractJson("Primo", version)))
+                    .andReturn().getResponse().getContentAsString();
+            long answered = JSON.readTree(saved).path("version").asLong();
+            assertThat(answered).isEqualTo(versionOf(contractId)).isEqualTo(version + 1);
+
+            int next = mvc.perform(put("/contracts/" + contractId)
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(contractJson("Secondo", answered)))
+                    .andReturn().getResponse().getStatus();
+            assertThat(next).isEqualTo(200);
+        }
+
+        @Test
+        @DisplayName("the same for a counterparty: the answer to an edit carries its new version")
+        void counterpartyAnswerCarriesTheNewVersion() throws Exception {
+            String read = mvc.perform(get("/counterparties/" + counterpartyId).header("Authorization", "Bearer " + adminToken))
+                    .andReturn().getResponse().getContentAsString();
+            tools.jackson.databind.node.ObjectNode edit =
+                    (tools.jackson.databind.node.ObjectNode) JSON.readTree(read);
+            long version = edit.path("version").asLong();
+            edit.put("notes", "Nota nuova");
+
+            String saved = mvc.perform(put("/counterparties/" + counterpartyId)
+                    .header("Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(edit.toString()))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(JSON.readTree(saved).path("version").asLong()).isEqualTo(version + 1)
+                    .isEqualTo(jdbc.queryForObject("SELECT version FROM counterparties WHERE id = ?", Long.class,
+                            counterpartyId.toString()));
+        }
+
+        @Test
         @DisplayName("an edit made from an out-of-date copy is refused (409) and changes nothing")
         void staleEdit() throws Exception {
             String body = mvc.perform(get("/contracts/" + contractId).header("Authorization", "Bearer " + adminToken))

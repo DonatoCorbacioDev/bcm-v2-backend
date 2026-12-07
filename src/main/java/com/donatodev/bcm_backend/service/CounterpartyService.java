@@ -203,6 +203,9 @@ public class CounterpartyService {
         counterparty.setNotes(dto.notes());
 
         counterparty = counterpartiesRepository.save(counterparty);
+        // Written now, so the answer carries the new version: an edit sent from
+        // it must not be refused as made from an out-of-date copy.
+        counterpartiesRepository.flush();
         return counterpartyMapper.toDTO(counterparty);
     }
 

@@ -343,6 +343,9 @@ public class ContractService {
             contractHistoryRepository.save(history);
         }
 
+        // Written now, so the answer carries the new version: an edit sent from
+        // it must not be refused as made from an out-of-date copy.
+        contractsRepository.flush();
         return contractMapper.toDTO(contract);
     }
 
