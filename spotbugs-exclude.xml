@@ -127,6 +127,11 @@
          track replaceAll as a sanitizer for taint analysis, so these are
          false positives once the value has actually been sanitized. -->
     <Match>
+        <Class name="com.donatodev.bcm_backend.security.SecurityEvents"/>
+        <Method name="sessionOpened"/>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+    </Match>
+    <Match>
         <Class name="com.donatodev.bcm_backend.service.ContractSchedulerService"/>
         <Bug pattern="CRLF_INJECTION_LOGS"/>
     </Match>

@@ -198,7 +198,7 @@ public class SecurityEvents {
             auditLogService.save(SIGN_IN, "User", user.getId(), user.getUsername(), orgId, details(currentIp(), null));
         } catch (RuntimeException e) {
             // The sign-in itself must still happen: losing its record is the lesser harm.
-            logger.warn("Could not store sign-in of user {}: {}", user.getId(), oneLine(e.getMessage()));
+            logger.warn("Could not store sign-in of user {}: {}", oneLine(user.getUsername()), oneLine(e.getMessage()));
         }
     }
 
