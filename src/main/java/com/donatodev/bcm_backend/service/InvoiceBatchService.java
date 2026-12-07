@@ -30,6 +30,7 @@ import com.donatodev.bcm_backend.exception.TierLimitExceededException;
 import com.donatodev.bcm_backend.exception.UnsafeFileException;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
+import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.upload.UploadChecks.BatchFile;
@@ -56,11 +57,12 @@ public class InvoiceBatchService {
     private final ContractsRepository contractsRepository;
     private final FinancialValuesRepository financialValuesRepository;
     private final ContractAccessGuard contractAccessGuard;
+    private final ElectronicInvoiceRepository invoiceRepository;
 
     public InvoiceBatchService(UploadChecks uploadChecks, FatturaPaXmlParserService parser,
             ElectronicInvoiceService invoiceService, CounterpartiesRepository counterpartiesRepository,
             ContractsRepository contractsRepository, FinancialValuesRepository financialValuesRepository,
-            ContractAccessGuard contractAccessGuard) {
+            ContractAccessGuard contractAccessGuard, ElectronicInvoiceRepository invoiceRepository) {
         this.uploadChecks = uploadChecks;
         this.parser = parser;
         this.invoiceService = invoiceService;
@@ -68,6 +70,7 @@ public class InvoiceBatchService {
         this.contractsRepository = contractsRepository;
         this.financialValuesRepository = financialValuesRepository;
         this.contractAccessGuard = contractAccessGuard;
+        this.invoiceRepository = invoiceRepository;
     }
 
     /** Stores what it can and reports on every invoice of the batch, in its order. */
@@ -94,6 +97,14 @@ public class InvoiceBatchService {
             return refused(file, InvoiceBatchStatus.REFUSED, "Rifiutata dall'antivirus");
         } catch (RuntimeException e) {
             return refused(file, InvoiceBatchStatus.UNREADABLE, readable(e, "Non è una fattura FatturaPA leggibile"));
+        }
+
+        // Before looking for the supplier: an invoice already in BCM is skipped, not
+        // reported as "add the supplier" because its counterparty lacks a VAT number.
+        // Org-wide, the same check a single upload makes (ElectronicInvoiceService).
+        if (invoiceRepository.existsByOrgIdAndSupplierVatNumberAndInvoiceNumberAndDocumentType(
+                orgId, parsed.supplierVatNumber(), parsed.invoiceNumber(), parsed.documentType())) {
+            return item(file, InvoiceBatchStatus.DUPLICATE, "Già caricata", parsed, null, null);
         }
 
         String key = CounterpartyService.vatKey(parsed.supplierVatNumber());

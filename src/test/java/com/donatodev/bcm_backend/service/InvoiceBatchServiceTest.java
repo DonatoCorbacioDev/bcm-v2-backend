@@ -43,6 +43,7 @@ import com.donatodev.bcm_backend.exception.DuplicateInvoiceException;
 import com.donatodev.bcm_backend.exception.UnsafeFileException;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
+import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.upload.UploadChecks.BatchFile;
@@ -63,6 +64,7 @@ class InvoiceBatchServiceTest {
     @Mock private ContractsRepository contractsRepository;
     @Mock private FinancialValuesRepository financialValuesRepository;
     @Mock private ContractAccessGuard contractAccessGuard;
+    @Mock private ElectronicInvoiceRepository invoiceRepository;
     @InjectMocks private InvoiceBatchService service;
 
     private final BatchFile file = new BatchFile("IT01234567890_00001.xml", new byte[] {1});
@@ -258,6 +260,20 @@ class InvoiceBatchServiceTest {
         when(parser.parse(xml)).thenReturn(new FatturaPaInvoiceData("Nuvola", "IT07824150960", "TD04", "NC-1", MARCH_15,
                 BigDecimal.ZERO, "EUR", List.of(), null, null, null, null, null, null, null));
         assertThat(only().status()).isEqualTo(InvoiceBatchStatus.AMBIGUOUS);
+    }
+
+    @Test
+    @DisplayName("an invoice already in BCM is skipped first, even when its supplier has no VAT number to be found by")
+    void duplicateBeforeTheSupplierLookup() throws Exception {
+        invoiceOn("IT12345678901", MARCH_15, new BigDecimal("100.00"), null);
+        when(invoiceRepository.existsByOrgIdAndSupplierVatNumberAndInvoiceNumberAndDocumentType(ORG, "IT12345678901", "FT-1", "TD01"))
+                .thenReturn(true);
+
+        InvoiceBatchItemDTO item = only();
+
+        assertThat(item.status()).isEqualTo(InvoiceBatchStatus.DUPLICATE);
+        assertThat(item.message()).isEqualTo("Già caricata");
+        org.mockito.Mockito.verifyNoInteractions(invoiceService, contractsRepository);
     }
 
     @Test
