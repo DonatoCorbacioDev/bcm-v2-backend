@@ -35,6 +35,7 @@ import com.donatodev.bcm_backend.entity.InvoiceLineItem;
 import com.donatodev.bcm_backend.exception.ContractNotFoundException;
 import com.donatodev.bcm_backend.exception.DuplicateInvoiceException;
 import com.donatodev.bcm_backend.mapper.CounterpartyMapper;
+import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
 import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.util.IbanValidator;
@@ -61,6 +62,7 @@ public class ElectronicInvoiceService {
     private final UploadChecks uploadChecks;
     private final StorageQuotaService storageQuota;
     private final IbanCheck ibanCheck;
+    private final CounterpartiesRepository counterpartiesRepository;
 
     public ElectronicInvoiceService(ElectronicInvoiceRepository invoiceRepository,
                                      ContractAccessGuard contractAccessGuard,
@@ -69,8 +71,10 @@ public class ElectronicInvoiceService {
                                      InvoiceMatchingService invoiceMatchingService,
                                      UploadChecks uploadChecks,
                                      StorageQuotaService storageQuota,
-                                     IbanCheck ibanCheck) {
+                                     IbanCheck ibanCheck,
+                                     CounterpartiesRepository counterpartiesRepository) {
         this.storageQuota = storageQuota;
+        this.counterpartiesRepository = counterpartiesRepository;
         this.ibanCheck = ibanCheck;
         this.invoiceRepository = invoiceRepository;
         this.contractAccessGuard = contractAccessGuard;
@@ -154,6 +158,7 @@ public class ElectronicInvoiceService {
             logger.warn("Invoice match suggestion failed for invoice {}: {}", safeId, safeMessage);
         }
 
+        fillCounterpartyVat(contract.getCounterparty(), parsed, orgId);
         fillCounterpartyAddress(contract.getCounterparty(), parsed);
         return toDTO(invoice);
     }
@@ -278,6 +283,28 @@ public class ElectronicInvoiceService {
      * whatever a person entered is never overwritten. The counterparty is a
      * managed entity: the change is saved with the invoice's transaction.
      */
+    /**
+     * A counterparty created without a VAT number takes the one of the first
+     * invoice loaded into its contract: without it, a batch upload could never
+     * find that supplier. Not when another counterparty of the organization
+     * already has it, the same rule as the counterparty form (no two cards for
+     * one company).
+     */
+    void fillCounterpartyVat(Counterparty counterparty, FatturaPaInvoiceData parsed, UUID orgId) {
+        if (counterparty == null || !isBlank(counterparty.getVatNumber())) {
+            return;
+        }
+        String key = CounterpartyService.vatKey(parsed.supplierVatNumber());
+        if (key == null) {
+            return;
+        }
+        boolean taken = counterpartiesRepository.findAllByOrganizationId(orgId).stream()
+                .anyMatch(other -> key.equals(CounterpartyService.vatKey(other.getVatNumber())));
+        if (!taken) {
+            counterparty.setVatNumber(parsed.supplierVatNumber().trim());
+        }
+    }
+
     static void fillCounterpartyAddress(Counterparty counterparty, FatturaPaInvoiceData parsed) {
         FatturaPaInvoiceData.SupplierAddress address = parsed.supplierAddress();
         if (counterparty == null || address == null) {

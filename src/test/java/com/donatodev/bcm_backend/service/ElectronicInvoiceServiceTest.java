@@ -72,7 +72,7 @@ class ElectronicInvoiceServiceTest {
         electronicInvoiceService = new ElectronicInvoiceService(
                 invoiceRepository, contractAccessGuard, localStorageService, fatturaPaXmlParserService,
                 invoiceMatchingService, com.donatodev.bcm_backend.support.TestUploads.checks(), storageQuota,
-                new IbanCheck(invoiceRepository));
+                new IbanCheck(invoiceRepository), counterpartiesRepository);
         ReflectionTestUtils.setField(electronicInvoiceService, "backendBaseUrl", BACKEND_URL);
 
         SecurityContext ctx = SecurityContextHolder.createEmptyContext();
@@ -92,6 +92,7 @@ class ElectronicInvoiceServiceTest {
     @Mock private FatturaPaXmlParserService fatturaPaXmlParserService;
     @Mock private InvoiceMatchingService invoiceMatchingService;
     @Mock private StorageQuotaService storageQuota;
+    @Mock private com.donatodev.bcm_backend.repository.CounterpartiesRepository counterpartiesRepository;
 
     private ElectronicInvoiceService electronicInvoiceService;
 
@@ -1076,6 +1077,48 @@ class ElectronicInvoiceServiceTest {
 
             assertNull(other.getCity());
             assertNull(noVat.getCity());
+        }
+    }
+
+    @Nested
+    @DisplayName("fillCounterpartyVat: a counterparty without a VAT number takes its invoice's")
+    class FillCounterpartyVat {
+
+        private FatturaPaInvoiceData invoiceFrom(String vat) {
+            return new FatturaPaInvoiceData("Nuvola Cloud Services S.r.l.", vat, "TD01", "NCS-1",
+                    LocalDate.of(2026, Month.OCTOBER, 1), new BigDecimal("5856.00"), "EUR", List.of(),
+                    null, null, null, null, null, null);
+        }
+
+        @Test
+        @DisplayName("fills the missing VAT number, so a batch upload finds the supplier next time")
+        void fillsTheMissingVat() {
+            com.donatodev.bcm_backend.entity.Counterparty noVat = com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(5)).name("Nuvola").build();
+            when(counterpartiesRepository.findAllByOrganizationId(TENANT)).thenReturn(List.of(noVat));
+
+            electronicInvoiceService.fillCounterpartyVat(noVat, invoiceFrom("IT07824150960"), TENANT);
+
+            assertEquals("IT07824150960", noVat.getVatNumber());
+        }
+
+        @Test
+        @DisplayName("not when another counterparty already has that VAT number, nor over one already set")
+        void neverDuplicatesOrOverwrites() {
+            com.donatodev.bcm_backend.entity.Counterparty noVat = com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(5)).name("Nuvola").build();
+            com.donatodev.bcm_backend.entity.Counterparty owner = com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(6)).name("Nuvola S.r.l.").vatNumber("07824150960").build();
+            com.donatodev.bcm_backend.entity.Counterparty withVat = com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(7)).name("Ferri").vatNumber("IT05391280772").build();
+            when(counterpartiesRepository.findAllByOrganizationId(TENANT)).thenReturn(List.of(noVat, owner, withVat));
+
+            electronicInvoiceService.fillCounterpartyVat(noVat, invoiceFrom("IT07824150960"), TENANT);
+            electronicInvoiceService.fillCounterpartyVat(withVat, invoiceFrom("IT07824150960"), TENANT);
+            electronicInvoiceService.fillCounterpartyVat(null, invoiceFrom("IT07824150960"), TENANT);
+
+            assertNull(noVat.getVatNumber());
+            assertEquals("IT05391280772", withVat.getVatNumber());
         }
     }
 
