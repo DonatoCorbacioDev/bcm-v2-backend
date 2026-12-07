@@ -78,6 +78,15 @@ class ContractSchedulerServiceTest {
 
     private static final Organization ORG = Organization.builder().id(uid(99)).name("Officine Prova").build();
 
+    /** The mocked log still creates the in-app notification it is handed, as the real one does. */
+    @org.junit.jupiter.api.BeforeEach
+    void runInAppNotifications() {
+        org.mockito.Mockito.lenient().doAnswer(i -> {
+            ((Runnable) i.getArgument(1)).run();
+            return null;
+        }).when(reminderLog).notifyInApp(any(), any());
+    }
+
     @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
     @DisplayName("Unit Test: ContractSchedulerService")
@@ -665,16 +674,17 @@ class ContractSchedulerServiceTest {
                     eq("anna@example.com"),
                     eq("[BCM] Ultimo avviso — oggi è l'ultimo giorno per disdire il contratto MAN-2026"),
                     argThat(body -> body.contains("Oggi è <strong>l'ultimo giorno</strong> per disdire")));
-            verify(reminderLog).finishAttempt(new ContractReminderLog.Key(ORG.getId(), contract.getId(),
-                    ContractReminder.Kind.NOTICE_DEADLINE, today, 1), true, true);
+            verify(reminderLog).finishEmail(new ContractReminderLog.Key(ORG.getId(), contract.getId(),
+                    ContractReminder.Kind.NOTICE_DEADLINE, today, 1), true);
         }
     }
 
     /**
      * Reminders are recorded (ContractReminderLog, here over an in-memory
      * table): one missed while the server was down goes out late, a failed
-     * channel is tried again on its own, and the email never goes twice, even
-     * when its outcome can't be recorded. Each test runs the job twice.
+     * channel is tried again on its own, and an email whose outcome is unknown
+     * is sent again (never lost, twice only in that case). Each test runs the
+     * job twice.
      */
     @Nested
     @DisplayName("Unit Test: missed and failed reminders, job run twice")
@@ -813,16 +823,51 @@ class ContractSchedulerServiceTest {
         }
 
         @Test
-        @DisplayName("Sent but its outcome not recorded: neither the email nor the notification goes again")
-        void unknownOutcomeIsNotResent() {
+        @DisplayName("Email sent but its outcome not recorded: sent again (twice, never lost); the notification once")
+        void unknownOutcomeIsSentAgain() {
             endingIn(14);
-            failingSave = n -> n == 2; // the first attempt is written, its outcome isn't
+            failingSave = n -> n == 2; // the attempt is written, the email's outcome isn't
+
+            runTwice();
+
+            verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, times(1)).notifyExpiringContract(any());
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
+        }
+
+        @Test
+        @DisplayName("Server stopped after recording the attempt, before sending: the next runs send both, once")
+        void recoversFromAStopBeforeSending() {
+            Contracts contract = endingIn(14);
+            // What a stop right after startAttempt leaves behind.
+            table.put(row(contract.getId(), ContractReminder.Kind.EXPIRY, contract.getEndDate(), 14),
+                    ContractReminder.builder().orgId(ORG.getId()).contractId(contract.getId())
+                            .kind(ContractReminder.Kind.EXPIRY).targetDate(contract.getEndDate()).thresholdDays(14)
+                            .attempts(1).emailStatus(ContractReminder.EmailStatus.PENDING)
+                            .lastAttemptAt(java.time.Instant.now()).build());
 
             runTwice();
 
             verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
             verify(agentNotificationService, times(1)).notifyExpiringContract(any());
-            assertEquals(ContractReminder.EmailStatus.PENDING, only().getEmailStatus());
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
+            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("Notification failed and email outcome not recorded: the next run retries both, nothing is lost")
+        void notificationAndOutcomeFailTogether() {
+            endingIn(7);
+            failingSave = n -> n == 2; // the email's outcome isn't written
+            doThrow(new IllegalStateException("notifications down")).doNothing()
+                    .when(agentNotificationService).notifyExpiringContract(any());
+
+            runTwice();
+
+            verify(agentNotificationService, times(2)).notifyExpiringContract(any());
+            verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
         }
 
         @Test

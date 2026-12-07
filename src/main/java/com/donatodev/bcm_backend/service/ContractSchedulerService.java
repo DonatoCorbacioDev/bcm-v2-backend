@@ -163,7 +163,11 @@ public class ContractSchedulerService {
             logger.warn("Contract {} has no manager assigned or manager has no email", safeContractNumber);
             return 0;
         }
-        // Recorded before anything goes out: what can't be recorded isn't sent, so it can't go twice.
+        if (previous.isPresent() && previous.get().getEmailStatus() == ContractReminder.EmailStatus.PENDING) {
+            logger.warn("Reminder for contract {}: the last attempt's outcome is unknown, the email is sent again",
+                    safeContractNumber);
+        }
+        // Recorded before anything goes out: what can't be recorded isn't sent.
         try {
             reminderLog.startAttempt(key, !emailDone);
         } catch (RuntimeException e) {
@@ -171,16 +175,25 @@ public class ContractSchedulerService {
                     safeContractNumber, e.getClass().getSimpleName(), e);
             return 0;
         }
-        Boolean emailSent = emailDone ? null : sendReminder(contract, manager, daysLeft, kind, safeContractNumber);
-        boolean appNotified = !appDone && notifyInApp(contract, kind, safeContractNumber);
+        boolean emailSent = false;
+        if (!emailDone) {
+            emailSent = sendReminder(contract, manager, daysLeft, kind, safeContractNumber);
+            recordEmail(key, emailSent, safeContractNumber);
+        }
+        if (!appDone) {
+            notifyInApp(key, contract, kind, safeContractNumber);
+        }
+        return emailSent ? 1 : 0;
+    }
+
+    private void recordEmail(ContractReminderLog.Key key, boolean sent, String safeContractNumber) {
         try {
-            reminderLog.finishAttempt(key, emailSent, appNotified);
+            reminderLog.finishEmail(key, sent);
         } catch (RuntimeException e) {
-            // The email stays PENDING: it most likely went out, and is not sent again.
-            logger.error("Reminder for contract {}: its outcome could not be recorded, the email is not sent again: {}",
+            // Stays PENDING: the next run sends it again.
+            logger.error("Reminder for contract {}: the email's outcome could not be recorded, it will be sent again: {}",
                     safeContractNumber, e.getClass().getSimpleName(), e);
         }
-        return Boolean.TRUE.equals(emailSent) ? 1 : 0;
     }
 
     private boolean sendReminder(Contracts contract, Managers manager, int daysLeft, Kind kind, String safeContractNumber) {
@@ -196,17 +209,17 @@ public class ContractSchedulerService {
         }
     }
 
-    private boolean notifyInApp(Contracts contract, Kind kind, String safeContractNumber) {
+    private void notifyInApp(ContractReminderLog.Key key, Contracts contract, Kind kind, String safeContractNumber) {
         try {
-            if (kind == Kind.NOTICE_DEADLINE) {
-                agentNotificationService.notifyNoticeDeadline(contract);
-            } else {
-                agentNotificationService.notifyExpiringContract(contract);
-            }
-            return true;
-        } catch (Exception e) {
+            reminderLog.notifyInApp(key, () -> {
+                if (kind == Kind.NOTICE_DEADLINE) {
+                    agentNotificationService.notifyNoticeDeadline(contract);
+                } else {
+                    agentNotificationService.notifyExpiringContract(contract);
+                }
+            });
+        } catch (RuntimeException e) {
             logger.error("Failed to create in-app notification for contract: {}, will retry", safeContractNumber, e);
-            return false;
         }
     }
 

@@ -19,11 +19,18 @@ import com.donatodev.bcm_backend.entity.ContractReminder.EmailStatus;
 import com.donatodev.bcm_backend.repository.ContractReminderRepository;
 
 /**
- * Remembers which deadline reminders went out (V66, V68), per channel: the
- * email and the in-app notification are retried apart. An attempt is written
- * before the email is sent and its outcome after, each committing on its own:
- * a reminder that can't be recorded is not sent, and one whose outcome
- * couldn't be recorded stays PENDING and is not sent again.
+ * Remembers which deadline reminders went out (V66, V68), per channel, each
+ * retried apart.
+ * <p>
+ * Email: an attempt is written before it is sent (a reminder that can't be
+ * recorded is not sent) and its outcome after, each committing on its own. A
+ * PENDING left by an earlier run means the outcome is unknown: the server
+ * stopped, or the outcome couldn't be written, before or after the mail server
+ * took it. It is sent again (decided 2026-12-07): a deadline reminder lost
+ * costs more than the same email twice, which this can cause only in that case.
+ * <p>
+ * In-app: the notification and its record are one transaction, so it is
+ * created exactly once, whatever fails.
  */
 @Service
 public class ContractReminderLog {
@@ -46,19 +53,14 @@ public class ContractReminderLog {
                 key.orgId(), key.contractId(), key.kind(), key.targetDate(), key.thresholdDays());
     }
 
-    /** No email to send: it went out, its outcome is unknown (so most likely it went), or it failed too often. */
+    /** No email to send: it went out, or it was tried too often. FAILED and PENDING are sent again. */
     public static boolean emailDone(ContractReminder reminder) {
-        return reminder.getEmailStatus() != EmailStatus.FAILED || reminder.getAttempts() >= MAX_ATTEMPTS;
+        return reminder.getEmailStatus() == EmailStatus.SENT || reminder.getAttempts() >= MAX_ATTEMPTS;
     }
 
-    /**
-     * No in-app notification to create: it was, it failed too often, or it
-     * belongs to an attempt whose outcome couldn't be recorded (PENDING email),
-     * which most likely created it.
-     */
+    /** No in-app notification to create: it was, or it was tried too often. */
     public static boolean appDone(ContractReminder reminder) {
-        return reminder.getAppNotifiedAt() != null || reminder.getAttempts() >= MAX_ATTEMPTS
-                || reminder.getEmailStatus() == EmailStatus.PENDING;
+        return reminder.getAppNotifiedAt() != null || reminder.getAttempts() >= MAX_ATTEMPTS;
     }
 
     /**
@@ -79,26 +81,31 @@ public class ContractReminderLog {
         repository.save(reminder);
     }
 
-    /**
-     * Writes how the attempt went.
-     *
-     * @param emailSent   true or false if the email was tried, null if it wasn't
-     * @param appNotified true if the in-app notification was created in this attempt
-     */
+    /** Writes how the email went: SENT with its time, or FAILED. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void finishAttempt(Key key, Boolean emailSent, boolean appNotified) {
-        ContractReminder reminder = find(key).orElseThrow(
-                () -> new IllegalStateException("No attempt recorded for this reminder"));
-        Instant now = Instant.now();
-        if (emailSent != null) {
-            reminder.setEmailStatus(emailSent ? EmailStatus.SENT : EmailStatus.FAILED);
-            if (emailSent && reminder.getEmailSentAt() == null) {
-                reminder.setEmailSentAt(now);
-            }
-        }
-        if (appNotified && reminder.getAppNotifiedAt() == null) {
-            reminder.setAppNotifiedAt(now);
+    public void finishEmail(Key key, boolean sent) {
+        ContractReminder reminder = recorded(key);
+        reminder.setEmailStatus(sent ? EmailStatus.SENT : EmailStatus.FAILED);
+        if (sent && reminder.getEmailSentAt() == null) {
+            reminder.setEmailSentAt(Instant.now());
         }
         repository.save(reminder);
+    }
+
+    /**
+     * Creates the in-app notification and records it in one transaction
+     * (NotificationService writes in the caller's transaction): both are
+     * saved or neither, so it can be retried without ever showing twice.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void notifyInApp(Key key, Runnable notification) {
+        ContractReminder reminder = recorded(key);
+        notification.run();
+        reminder.setAppNotifiedAt(Instant.now());
+        repository.save(reminder);
+    }
+
+    private ContractReminder recorded(Key key) {
+        return find(key).orElseThrow(() -> new IllegalStateException("No attempt recorded for this reminder"));
     }
 }

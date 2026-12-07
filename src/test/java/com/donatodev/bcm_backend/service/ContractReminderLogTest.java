@@ -82,27 +82,40 @@ class ContractReminderLogTest {
     }
 
     @Test
-    @DisplayName("The outcome: sent with its time, failed without, the in-app time once; an untried email untouched")
-    void finishAttempt() {
+    @DisplayName("The email's outcome: failed without a time, sent with one, kept on a stray second success")
+    void finishEmail() {
         ContractReminder row = ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build();
         found(row);
 
-        log.finishAttempt(KEY, false, false);
+        log.finishEmail(KEY, false);
         assertEquals(EmailStatus.FAILED, row.getEmailStatus());
         assertNull(row.getEmailSentAt());
-        assertNull(row.getAppNotifiedAt());
 
-        log.finishAttempt(KEY, true, true);
+        log.finishEmail(KEY, true);
         assertEquals(EmailStatus.SENT, row.getEmailStatus());
         Instant sent = row.getEmailSentAt();
-        Instant notified = row.getAppNotifiedAt();
         assertNotNull(sent);
-        assertNotNull(notified);
 
-        log.finishAttempt(KEY, null, true);
-        assertEquals(EmailStatus.SENT, row.getEmailStatus());
+        log.finishEmail(KEY, true);
         assertSame(sent, row.getEmailSentAt());
-        assertSame(notified, row.getAppNotifiedAt());
+    }
+
+    @Test
+    @DisplayName("The in-app notification is created and recorded together; if it fails, nothing is recorded")
+    void notifyInApp() {
+        ContractReminder row = ContractReminder.builder().attempts(1).emailStatus(EmailStatus.SENT).build();
+        found(row);
+
+        assertThrows(IllegalStateException.class,
+                () -> log.notifyInApp(KEY, () -> { throw new IllegalStateException("down"); }));
+        assertNull(row.getAppNotifiedAt());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).save(row);
+
+        Runnable notification = org.mockito.Mockito.mock(Runnable.class);
+        log.notifyInApp(KEY, notification);
+        verify(notification).run();
+        assertNotNull(row.getAppNotifiedAt());
+        verify(repository).save(row);
     }
 
     @Test
@@ -110,21 +123,22 @@ class ContractReminderLogTest {
     void finishWithoutStart() {
         found(null);
 
-        assertThrows(IllegalStateException.class, () -> log.finishAttempt(KEY, true, true));
+        assertThrows(IllegalStateException.class, () -> log.finishEmail(KEY, true));
+        assertThrows(IllegalStateException.class, () -> log.notifyInApp(KEY, () -> { }));
     }
 
     @Test
-    @DisplayName("Email done when sent or unknown (PENDING), or after 10 tries; in-app done once created, unknown or after 10")
+    @DisplayName("Email done once sent or after 10 tries, PENDING sent again; in-app done once created or after 10")
     void done() {
         assertTrue(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.SENT).build()));
-        assertTrue(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
+        assertFalse(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
         assertFalse(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.FAILED).build()));
         assertTrue(ContractReminderLog.emailDone(ContractReminder.builder()
                 .attempts(ContractReminderLog.MAX_ATTEMPTS).emailStatus(EmailStatus.FAILED).build()));
 
         assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).appNotifiedAt(Instant.EPOCH).build()));
         assertFalse(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.FAILED).build()));
-        assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
+        assertFalse(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
         assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(ContractReminderLog.MAX_ATTEMPTS).build()));
     }
 
