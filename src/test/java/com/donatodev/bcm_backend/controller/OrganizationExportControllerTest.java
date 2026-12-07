@@ -463,6 +463,30 @@ class OrganizationExportControllerTest {
 
     @Test
     @WithMockUser(username = "export-admin", roles = "ADMIN")
+    @DisplayName("An AI reading still waiting for the model is exported with no result")
+    void exportsPendingAiReadingWithoutResult() throws Exception {
+        Users admin = usersRepository.findByUsername("export-admin").orElseThrow();
+        seedOneOfEverything(org, admin, admin.getManager(), "ours");
+        ContractDocument document = contractDocumentRepository.findAllByContract_Organization_Id(org.getId()).get(0);
+        termsAnalysisRepository.save(ContractTermsAnalysis.builder().orgId(org.getId()).documentId(document.getId())
+                .textSha256("1".repeat(64)).status(ContractTermsAnalysis.Status.PENDING).model("qwen3:4b")
+                .requestedAt(Instant.now()).build());
+
+        Map<String, byte[]> entries = export();
+
+        JsonNode readings = objectMapper.readTree(entries.get("data/ai_terms_readings.json"));
+        JsonNode pending = null;
+        for (JsonNode reading : readings) {
+            if ("PENDING".equals(reading.get("status").asText())) {
+                pending = reading;
+            }
+        }
+        assertThat(pending).isNotNull();
+        assertThat(pending.get("result") == null || pending.get("result").isNull()).isTrue();
+    }
+
+    @Test
+    @WithMockUser(username = "export-admin", roles = "ADMIN")
     @DisplayName("A cached ML result that isn't valid JSON is exported as text instead of failing")
     void exportsUnreadableMlResultAsText() throws Exception {
         mlResultCacheRepository.save(MlResultCache.builder().orgId(org.getId()).cacheKey("RISK_ALL")

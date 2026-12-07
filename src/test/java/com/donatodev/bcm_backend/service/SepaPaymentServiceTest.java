@@ -154,6 +154,12 @@ class SepaPaymentServiceTest {
         }
 
         @Test
+        @DisplayName("drops dots and dashes at the ends, keeps them inside")
+        void trimsDotsAtTheEnds() {
+            assertEquals("sepa-NRT.1-2-2026-12-06.xml", SepaPaymentService.fileNameFor(withNumber(".-NRT.1-2.-"), date));
+        }
+
+        @Test
         @DisplayName("leaves no dash at the cut")
         void noDashAtCut() {
             String name = SepaPaymentService.fileNameFor(withNumber("A".repeat(59) + "/B"), date);
