@@ -17,7 +17,7 @@ import java.util.List;
  *
  * @param dueSoonCount         contract items (notice deadline, expiry, renewal to check)
  * @param invoicesToMatchCount invoices still waiting to be matched to their contract
- * @param ibanAlertsCount      unpaid invoices asking to be paid on an IBAN other than the supplier's verified one
+ * @param ibanAlertsCount      unpaid invoices whose IBAN must be checked before paying (IbanCheck)
  * @param windowDays           how far ahead contract dates are looked at
  * @param items                the items, most urgent first
  */
@@ -39,7 +39,12 @@ public record HomeAttentionDTO(
         /** Invoice not matched to the contract yet (unmatched, suggested or supplier mismatch). */
         INVOICE_TO_MATCH,
         /** Unpaid invoice with an IBAN different from the supplier's verified one. Never carries the IBAN. */
-        IBAN_CHANGED
+        IBAN_CHANGED,
+        /**
+         * Unpaid invoice of a supplier with no verified IBAN whose invoices ask for
+         * different ones: which is the right one is still to be confirmed. Never carries the IBAN.
+         */
+        IBAN_CONFLICT
     }
 
     /**

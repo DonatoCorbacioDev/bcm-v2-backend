@@ -61,6 +61,7 @@ class HomeAttentionServiceTest {
     @Mock private ContractsRepository contractsRepository;
     @Mock private ElectronicInvoiceRepository invoiceRepository;
     @Mock private CurrentUserResolver currentUserResolver;
+    @Mock private IbanCheck ibanCheck;
     @InjectMocks private HomeAttentionService service;
 
     private final LocalDate today = LocalDate.now(ZoneId.systemDefault());
@@ -192,19 +193,45 @@ class HomeAttentionServiceTest {
         ElectronicInvoice same = invoice(null, InvoiceMatchStatus.CONFIRMED, "it17 m050 3411 7010 0006 2194 812");
         ElectronicInvoice none = invoice(null, InvoiceMatchStatus.CONFIRMED, null);
 
-        assertEquals(false, HomeAttentionService.ibanChanged(same, supplier));
-        assertEquals(false, HomeAttentionService.ibanChanged(none, supplier));
-        assertEquals(false, HomeAttentionService.ibanChanged(same, Counterparty.builder().build()));
+        assertEquals(false, IbanCheck.needsCheck(same, supplier, false));
+        assertEquals(false, IbanCheck.needsCheck(none, supplier, false));
+        assertEquals(false, IbanCheck.needsCheck(same, Counterparty.builder().build(), false));
         // Normalized on both sides, so a verified IBAN stored with spaces or lowercase still matches.
         Counterparty storedLoosely = Counterparty.builder().verifiedIban("it17 m050 3411 7010 0006 2194 812").build();
-        assertEquals(false, HomeAttentionService.ibanChanged(
-                invoice(null, InvoiceMatchStatus.CONFIRMED, VERIFIED_IBAN), storedLoosely));
-        assertEquals(true, HomeAttentionService.ibanChanged(
-                invoice(null, InvoiceMatchStatus.CONFIRMED, "IT60X0542811101000000123456"), supplier));
+        assertEquals(false, IbanCheck.needsCheck(
+                invoice(null, InvoiceMatchStatus.CONFIRMED, VERIFIED_IBAN), storedLoosely, false));
+        assertEquals(true, IbanCheck.needsCheck(
+                invoice(null, InvoiceMatchStatus.CONFIRMED, "IT60X0542811101000000123456"), supplier, false));
+        // With no verified IBAN: checked only when the supplier's invoices disagree.
+        assertEquals(true, IbanCheck.needsCheck(same, Counterparty.builder().build(), true));
+        assertEquals(false, IbanCheck.needsCheck(same, null, true));
         // RiBa: the supplier collects, no money goes to that IBAN, so no alert.
         ElectronicInvoice riba = invoice(null, InvoiceMatchStatus.CONFIRMED, "IT60X0542811101000000123456");
         riba.setPaymentMethod("MP12");
-        assertEquals(false, HomeAttentionService.ibanChanged(riba, supplier));
+        assertEquals(false, IbanCheck.needsCheck(riba, supplier, false));
+    }
+
+    @Test
+    @DisplayName("With no verified IBAN, flags the invoices of a supplier whose invoices ask for different IBANs")
+    void differentIbansWithoutAVerifiedOne() {
+        loggedInAs("ADMIN", null);
+        Contracts unverified = contract("NEW-1", today.plusDays(400), marco);
+        unverified.getCounterparty().setVerifiedIban(null);
+        unverified.getCounterparty().setId(uid(501));
+        Contracts calm = contract("CALM-1", today.plusDays(400), marco);
+        calm.getCounterparty().setVerifiedIban(null);
+        calm.getCounterparty().setId(uid(502));
+        when(contractsRepository.findByStatusAndOrganization_Id(ContractStatus.ACTIVE, ORG)).thenReturn(List.of(unverified, calm));
+        when(ibanCheck.suppliersWithDifferentIbans(ORG)).thenReturn(java.util.Set.of(uid(501)));
+        when(invoiceRepository.findByOrgIdAndSepaBatchIsNull(ORG)).thenReturn(List.of(
+                invoice(unverified, InvoiceMatchStatus.CONFIRMED, "IT60X0542811101000000123456"),
+                invoice(calm, InvoiceMatchStatus.CONFIRMED, "IT60X0542811101000000123456")));
+
+        HomeAttentionDTO home = service.getAttention();
+
+        assertEquals(List.of(Type.IBAN_CONFLICT), home.items().stream().map(HomeAttentionDTO.Item::type).toList());
+        assertEquals("NEW-1", home.items().get(0).contractNumber());
+        assertEquals(1, home.ibanAlertsCount());
     }
 
     @Test

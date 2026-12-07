@@ -21,6 +21,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import com.donatodev.bcm_backend.dto.InvoiceIbanRow;
 import com.donatodev.bcm_backend.entity.ElectronicInvoice;
 import com.donatodev.bcm_backend.entity.InvoiceMatchStatus;
 
@@ -28,6 +29,33 @@ import jakarta.persistence.LockModeType;
 
 @Repository
 public interface ElectronicInvoiceRepository extends JpaRepository<ElectronicInvoice, UUID> {
+
+    /**
+     * The IBANs the organization's invoices ask for, of the suppliers with no
+     * verified IBAN yet: with more than one, the first SEPA payment must not
+     * pick one by itself (IbanCheck).
+     */
+    @Query("""
+            SELECT new com.donatodev.bcm_backend.dto.InvoiceIbanRow(
+                    ei.contract.counterparty.id, ei.supplierIban, ei.paymentMethod)
+            FROM ElectronicInvoice ei
+            WHERE ei.orgId = :orgId
+              AND ei.supplierIban IS NOT NULL
+              AND ei.contract.counterparty.verifiedIban IS NULL
+            """)
+    List<InvoiceIbanRow> findIbansOfUnverifiedSuppliers(@Param("orgId") UUID orgId);
+
+    /** The same, for one supplier of the organization. */
+    @Query("""
+            SELECT new com.donatodev.bcm_backend.dto.InvoiceIbanRow(
+                    ei.contract.counterparty.id, ei.supplierIban, ei.paymentMethod)
+            FROM ElectronicInvoice ei
+            WHERE ei.orgId = :orgId
+              AND ei.contract.counterparty.id = :counterpartyId
+              AND ei.supplierIban IS NOT NULL
+            """)
+    List<InvoiceIbanRow> findIbansOfSupplier(@Param("orgId") UUID orgId, @Param("counterpartyId") UUID counterpartyId);
+
 
     List<ElectronicInvoice> findByContractIdOrderByUploadedAtDesc(UUID contractId);
 

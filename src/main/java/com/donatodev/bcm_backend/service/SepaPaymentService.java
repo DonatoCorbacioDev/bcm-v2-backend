@@ -77,6 +77,7 @@ public class SepaPaymentService {
     private final CounterpartiesRepository counterpartiesRepository;
     private final AuditLogService auditLogService;
     private final SecurityEvents securityEvents;
+    private final IbanCheck ibanCheck;
 
     public SepaPaymentService(ContractAccessGuard contractAccessGuard,
                                ElectronicInvoiceRepository invoiceRepository,
@@ -85,8 +86,10 @@ public class SepaPaymentService {
                                LocalStorageService localStorageService,
                                CounterpartiesRepository counterpartiesRepository,
                                AuditLogService auditLogService,
-                               SecurityEvents securityEvents) {
+                               SecurityEvents securityEvents,
+                               IbanCheck ibanCheck) {
         this.securityEvents = securityEvents;
+        this.ibanCheck = ibanCheck;
         this.contractAccessGuard = contractAccessGuard;
         this.invoiceRepository = invoiceRepository;
         this.organizationRepository = organizationRepository;
@@ -257,6 +260,14 @@ public class SepaPaymentService {
         if (counterparty == null) {
             return;
         }
+        // With no verified IBAN yet, the first payment would make its IBAN the trusted
+        // one: not while the supplier's invoices disagree, one may be a fraudster's.
+        if (ibanCheck.hasDifferentIbans(counterparty)) {
+            logIbanConflictRefused(counterparty);
+            throw new IbanMismatchException("Le fatture di \"" + counterparty.getName()
+                    + "\" chiedono il pagamento su IBAN diversi: conferma quello giusto dalla scheda"
+                    + " controparte prima del primo pagamento");
+        }
         for (ElectronicInvoice invoice : invoices) {
             String invoiceIban = invoice.getSupplierIban().replace(" ", "").toUpperCase(Locale.ROOT);
             String verifiedIban = counterparty.getVerifiedIban();
@@ -282,6 +293,13 @@ public class SepaPaymentService {
                         + "\" — se il fornitore ha davvero cambiato IBAN, confermalo prima dalla scheda controparte");
             }
         }
+    }
+
+    private void logIbanConflictRefused(Counterparty counterparty) {
+        String username = AuthenticatedUserUtils.getUsernameOrThrow();
+        auditLogService.save("SEPA_IBAN_CONFLICT_BLOCKED", COUNTERPARTY, counterparty.getId(), username,
+                TenantContext.require(), "SEPA payment refused: the supplier's invoices ask for different IBANs"
+                        + " and none is verified yet");
     }
 
     private void logVerifiedIbanLearned(Counterparty counterparty, String iban) {

@@ -17,6 +17,7 @@ import javax.xml.transform.TransformerFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -95,6 +96,7 @@ class SepaPaymentServiceTest {
     @Mock private CounterpartiesRepository counterpartiesRepository;
     @Mock private AuditLogService auditLogService;
     @Mock private SecurityEvents securityEvents;
+    @Mock private IbanCheck ibanCheck;
 
     @InjectMocks
     private SepaPaymentService sepaPaymentService;
@@ -685,6 +687,29 @@ class SepaPaymentServiceTest {
             assertEquals("IT60X0542811101000000123456", counterparty.getVerifiedIban());
             verify(counterpartiesRepository).save(counterparty);
             verify(auditLogService).save(eq("VERIFIED_IBAN_LEARNED"), eq("Counterparty"), eq(uid(7)), eq("admin"), any(), any());
+        }
+
+        @Test
+        @DisplayName("does not learn an IBAN while the supplier's invoices ask for different ones: one may be a fraudster's")
+        void shouldRefuseFirstPaymentWhileIbansDisagree() {
+            Counterparty counterparty = Counterparty.builder().id(uid(7)).name("Fornitore Srl").type(CounterpartyType.SUPPLIER).build();
+            Contracts contract = fakeContractWithCounterparty(counterparty);
+            Organization org = fakeOrganization("DE89370400440532013000", "COBADEFFXXX");
+            ElectronicInvoice invoice = fakeInvoice(uid(10), "IT90X0306909606100000063524", "EUR", new BigDecimal("100.00"));
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(invoiceRepository.findByContractIdAndIdIn(CONTRACT_ID, List.of(uid(10)))).thenReturn(List.of(invoice));
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
+            when(ibanCheck.hasDifferentIbans(counterparty)).thenReturn(true);
+
+            List<UUID> ids = List.of(uid(10));
+            IbanMismatchException ex = assertThrows(IbanMismatchException.class,
+                    () -> sepaPaymentService.createSepaPayment(CONTRACT_ID, ids, null));
+
+            assertTrue(ex.getMessage().contains("IBAN diversi"));
+            assertNull(counterparty.getVerifiedIban());
+            verify(counterpartiesRepository, never()).save(any());
+            verify(batchRepository, never()).save(any());
+            verify(auditLogService).save(eq("SEPA_IBAN_CONFLICT_BLOCKED"), eq("Counterparty"), eq(uid(7)), eq("admin"), any(), any());
         }
 
         @Test

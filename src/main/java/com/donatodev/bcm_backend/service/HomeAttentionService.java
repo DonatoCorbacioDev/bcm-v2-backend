@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -25,7 +24,6 @@ import com.donatodev.bcm_backend.dto.HomeAttentionDTO;
 import com.donatodev.bcm_backend.dto.HomeAttentionDTO.Item;
 import com.donatodev.bcm_backend.dto.HomeAttentionDTO.Type;
 import com.donatodev.bcm_backend.entity.ContractStatus;
-import com.donatodev.bcm_backend.entity.PaymentMethods;
 import com.donatodev.bcm_backend.entity.Contracts;
 import com.donatodev.bcm_backend.entity.Counterparty;
 import com.donatodev.bcm_backend.entity.ElectronicInvoice;
@@ -52,13 +50,16 @@ public class HomeAttentionService {
     private final ContractsRepository contractsRepository;
     private final ElectronicInvoiceRepository invoiceRepository;
     private final CurrentUserResolver currentUserResolver;
+    private final IbanCheck ibanCheck;
 
     public HomeAttentionService(ContractsRepository contractsRepository,
                                 ElectronicInvoiceRepository invoiceRepository,
-                                CurrentUserResolver currentUserResolver) {
+                                CurrentUserResolver currentUserResolver,
+                                IbanCheck ibanCheck) {
         this.contractsRepository = contractsRepository;
         this.invoiceRepository = invoiceRepository;
         this.currentUserResolver = currentUserResolver;
+        this.ibanCheck = ibanCheck;
     }
 
     @Transactional(readOnly = true)
@@ -105,13 +106,20 @@ public class HomeAttentionService {
 
     private void collectInvoiceItems(UUID orgId, boolean admin, UUID managerId, LocalDate today,
                                      List<Item> invoicesToMatch, List<Item> ibanAlerts) {
+        // Once for the whole list: the suppliers, still without a verified IBAN, whose
+        // invoices ask for different ones. Org-wide, but the item only names an
+        // invoice the user can already see, never the other IBANs.
+        Set<UUID> differentIbans = ibanCheck.suppliersWithDifferentIbans(orgId);
         for (ElectronicInvoice invoice : invoiceRepository.findByOrgIdAndSepaBatchIsNull(orgId)) {
             Contracts contract = invoice.getContract();
             if (contract == null || (!admin && !isManagedBy(contract, managerId))) {
                 continue;
             }
-            if (ibanChanged(invoice, contract.getCounterparty())) {
-                ibanAlerts.add(invoiceItem(Type.IBAN_CHANGED, invoice, contract, today));
+            Counterparty supplier = contract.getCounterparty();
+            boolean different = supplier != null && differentIbans.contains(supplier.getId());
+            if (IbanCheck.needsCheck(invoice, supplier, different)) {
+                Type type = supplier.getVerifiedIban() == null ? Type.IBAN_CONFLICT : Type.IBAN_CHANGED;
+                ibanAlerts.add(invoiceItem(type, invoice, contract, today));
             }
             if (TO_MATCH.contains(invoice.getMatchStatus())) {
                 invoicesToMatch.add(invoiceItem(Type.INVOICE_TO_MATCH, invoice, contract, today));
@@ -155,28 +163,6 @@ public class HomeAttentionService {
                 invoice.getSupplierName() != null ? invoice.getSupplierName() : counterpartyName(contract),
                 contract.getProjectName(), date, date != null ? (int) ChronoUnit.DAYS.between(today, date) : null,
                 managerName(contract), null, invoice.getId(), invoice.getInvoiceNumber(), invoice.comparableAmount());
-    }
-
-    /** Same comparison the SEPA payment makes before refusing the transfer, so the two agree. */
-    static boolean ibanChanged(ElectronicInvoice invoice, Counterparty counterparty) {
-        if (invoice.getSupplierIban() == null || counterparty == null || counterparty.getVerifiedIban() == null) {
-            return false;
-        }
-        // The IBAN only matters to an invoice BCM pays by transfer: with RiBa
-        // or a direct debit no money is sent to it.
-        if (!PaymentMethods.paidByTransfer(invoice.getPaymentMethod())) {
-            return false;
-        }
-        return !normalizeIban(counterparty.getVerifiedIban()).equals(normalizeIban(invoice.getSupplierIban()));
-    }
-
-    /**
-     * Both sides normalized the same way, then compared exactly: an IBAN is
-     * ASCII letters and digits, so equalsIgnoreCase's Unicode case folding
-     * (what IMPROPER_UNICODE warns about) has no business here.
-     */
-    private static String normalizeIban(String iban) {
-        return iban.replace(" ", "").toUpperCase(Locale.ROOT);
     }
 
     private static boolean isManagedBy(Contracts contract, UUID managerId) {

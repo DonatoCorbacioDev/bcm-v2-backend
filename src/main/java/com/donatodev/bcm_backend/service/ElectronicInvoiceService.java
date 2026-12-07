@@ -60,6 +60,7 @@ public class ElectronicInvoiceService {
     private final InvoiceMatchingService invoiceMatchingService;
     private final UploadChecks uploadChecks;
     private final StorageQuotaService storageQuota;
+    private final IbanCheck ibanCheck;
 
     public ElectronicInvoiceService(ElectronicInvoiceRepository invoiceRepository,
                                      ContractAccessGuard contractAccessGuard,
@@ -67,8 +68,10 @@ public class ElectronicInvoiceService {
                                      FatturaPaXmlParserService fatturaPaXmlParserService,
                                      InvoiceMatchingService invoiceMatchingService,
                                      UploadChecks uploadChecks,
-                                     StorageQuotaService storageQuota) {
+                                     StorageQuotaService storageQuota,
+                                     IbanCheck ibanCheck) {
         this.storageQuota = storageQuota;
+        this.ibanCheck = ibanCheck;
         this.invoiceRepository = invoiceRepository;
         this.contractAccessGuard = contractAccessGuard;
         this.localStorageService = localStorageService;
@@ -159,9 +162,11 @@ public class ElectronicInvoiceService {
     public List<ElectronicInvoiceDTO> getInvoices(UUID contractId) {
         Contracts contract = contractAccessGuard.getContractInScope(contractId);
         contractAccessGuard.checkManagerCanAccess(contract);
+        // Once for the list: every invoice here has the same supplier.
+        boolean differentIbans = ibanCheck.hasDifferentIbans(contract.getCounterparty());
         return invoiceRepository.findByContractIdOrderByUploadedAtDesc(contractId)
                 .stream()
-                .map(this::toDTO)
+                .map(invoice -> toDTO(invoice, differentIbans))
                 .toList();
     }
 
@@ -299,6 +304,10 @@ public class ElectronicInvoiceService {
     }
 
     private ElectronicInvoiceDTO toDTO(ElectronicInvoice invoice) {
+        return toDTO(invoice, ibanCheck.hasDifferentIbans(invoice.getContract().getCounterparty()));
+    }
+
+    private ElectronicInvoiceDTO toDTO(ElectronicInvoice invoice, boolean differentIbans) {
         String downloadUrl = String.format("%s/contracts/%s/invoices/%s/download",
                 backendBaseUrl, invoice.getContract().getId(), invoice.getId());
         return new ElectronicInvoiceDTO(
@@ -329,8 +338,8 @@ public class ElectronicInvoiceService {
                 invoice.getVatAmount(),
                 expectedAmount(invoice),
                 amountDifference(invoice),
-                // Same check as the home page's "IBAN cambiato" alert, so the two never disagree.
-                HomeAttentionService.ibanChanged(invoice, invoice.getContract().getCounterparty()),
+                // Same check as the home page's IBAN alerts and the SEPA payment, so the three never disagree.
+                IbanCheck.needsCheck(invoice, invoice.getContract().getCounterparty(), differentIbans),
                 invoice.getPaymentMethod());
     }
 

@@ -47,6 +47,7 @@ the contract ACTIVE; rejection, with a required comment, sends it back to DRAFT.
 | Amounts, values and file sizes are not negative | Bean Validation, CHECK in MySQL (V62) |
 | A SEPA payment goes only to the supplier's verified IBAN | `SepaPaymentService` (`SEPA_IBAN_MISMATCH_BLOCKED`) |
 | The first verified IBAN of a supplier is set by an administrator: a manager's first payment to it is refused until an administrator confirms the IBAN or generates that payment | `SepaPaymentService` (`SEPA_UNVERIFIED_IBAN_REFUSED`) |
+| While a supplier has no verified IBAN and its invoices paid by transfer ask for more than one (spaces and case ignored), every such unpaid invoice is flagged "IBAN diversi nelle fatture" on the Home and in the invoice list, and the first SEPA payment refuses to pick one: an administrator confirms the right IBAN from the supplier page first | `IbanCheck`, `HomeAttentionService` (`IBAN_CONFLICT`), `SepaPaymentService` (`SEPA_IBAN_CONFLICT_BLOCKED`) |
 | A manager's totals (dashboard, a counterparty's summary) count only its own contracts, never a colleague's; budgets and their actual figures are an administrator's | `ContractService`, `CounterpartyService`, `BudgetController` |
 | The same invoices are never in two SEPA batches | `SepaPaymentService` (`DUPLICATE_PAYMENT_REFUSED`); an invoice in a batch cannot be edited or deleted (`ElectronicInvoiceService`), nor written from an out-of-date copy (V64) |
 | An invoice already loaded (supplier, number, document type) is refused | `ElectronicInvoiceService` |

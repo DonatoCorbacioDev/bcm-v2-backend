@@ -71,7 +71,8 @@ class ElectronicInvoiceServiceTest {
         TenantContext.set(TENANT);
         electronicInvoiceService = new ElectronicInvoiceService(
                 invoiceRepository, contractAccessGuard, localStorageService, fatturaPaXmlParserService,
-                invoiceMatchingService, com.donatodev.bcm_backend.support.TestUploads.checks(), storageQuota);
+                invoiceMatchingService, com.donatodev.bcm_backend.support.TestUploads.checks(), storageQuota,
+                new IbanCheck(invoiceRepository));
         ReflectionTestUtils.setField(electronicInvoiceService, "backendBaseUrl", BACKEND_URL);
 
         SecurityContext ctx = SecurityContextHolder.createEmptyContext();
@@ -310,6 +311,29 @@ class ElectronicInvoiceServiceTest {
             List<ElectronicInvoiceDTO> result = electronicInvoiceService.getInvoices(CONTRACT_ID);
 
             assertFalse(result.get(0).ibanChanged());
+            assertTrue(result.get(1).ibanChanged());
+        }
+
+        @Test
+        @DisplayName("getInvoices: with no verified IBAN, flags every invoice when they ask for different IBANs")
+        void shouldFlagDifferentIbansWithoutAVerifiedOne() {
+            Contracts contract = fakeContract();
+            contract.setCounterparty(com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(40)).name("Acme Forniture S.r.l.").build());
+            ElectronicInvoice first = fakeInvoice(contract, sampleLineItems());
+            first.setSupplierIban("IT60X0542811101000000123456");
+            ElectronicInvoice second = fakeInvoice(contract, sampleLineItems());
+            second.setSupplierIban("IT90X0306909606100000063524");
+
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(invoiceRepository.findByContractIdOrderByUploadedAtDesc(CONTRACT_ID)).thenReturn(List.of(first, second));
+            when(invoiceRepository.findIbansOfSupplier(TENANT, uid(40))).thenReturn(List.of(
+                    new com.donatodev.bcm_backend.dto.InvoiceIbanRow(uid(40), first.getSupplierIban(), null),
+                    new com.donatodev.bcm_backend.dto.InvoiceIbanRow(uid(40), second.getSupplierIban(), null)));
+
+            List<ElectronicInvoiceDTO> result = electronicInvoiceService.getInvoices(CONTRACT_ID);
+
+            assertTrue(result.get(0).ibanChanged());
             assertTrue(result.get(1).ibanChanged());
         }
 
