@@ -100,7 +100,7 @@ public class LoginAttemptMonitor {
                 + "<p>Durante il blocco anche la password giusta viene rifiutata: riprova tra "
                 + LoginLockout.LOCKOUT_MINUTES + " minuti.</p>"
                 + "<p>Se non sei stato tu, qualcuno sta provando a indovinare la tua password: "
-                + "cambiala appena rientri e attiva l'autenticazione a due fattori dal tuo profilo.</p>";
+                + "cambiala appena rientri e attiva la verifica in 2 passaggi dal tuo profilo.</p>";
     }
 
     private void send(String email, String body) {

@@ -128,7 +128,7 @@ public class NewDeviceMonitor {
                 + "<li>Quando: " + HtmlUtils.htmlEscape(WHEN.format(when)) + "</li></ul>"
                 + "<p>Se sei stato tu, non devi fare nulla.</p>"
                 + "<p>Se non sei stato tu, qualcuno conosce la tua password: accedi, cambiala subito dal "
-                + "tuo profilo e attiva l'autenticazione a due fattori. Cambiando la password, ogni "
+                + "tuo profilo e attiva la verifica in 2 passaggi. Cambiando la password, ogni "
                 + "altra sessione viene chiusa.</p>";
     }
 

@@ -92,7 +92,7 @@ public class TwoFactorAuthService {
      */
     private TotpSetupResponse setupFor(Users user) {
         if (user.isTotpEnabled()) {
-            throw new IllegalArgumentException("La 2FA è già attiva: per cambiare dispositivo disattivala prima con un codice");
+            throw new IllegalArgumentException("La verifica in 2 passaggi è già attiva: per cambiare dispositivo disattivala prima con un codice");
         }
         String secret = TotpUtil.generateSecret();
         user.setTotpSecretEncrypted(totpEncryptionService.encrypt(secret));
@@ -109,10 +109,10 @@ public class TwoFactorAuthService {
 
     private TotpConfirmResponse confirmFor(Users user, String code) {
         if (user.isTotpEnabled()) {
-            throw new IllegalArgumentException("La 2FA è già attiva");
+            throw new IllegalArgumentException("La verifica in 2 passaggi è già attiva");
         }
         if (user.getTotpSecretEncrypted() == null) {
-            throw new IllegalArgumentException("Eseguire prima il setup per confermare la 2FA");
+            throw new IllegalArgumentException("Avvia prima la configurazione della verifica in 2 passaggi");
         }
 
         String secret = totpEncryptionService.decrypt(user.getTotpSecretEncrypted());
@@ -146,7 +146,7 @@ public class TwoFactorAuthService {
     public void disable() {
         Users user = currentUserResolver.resolve();
         if (!user.isTotpEnabled() || user.getTotpSecretEncrypted() == null) {
-            throw new IllegalArgumentException("La 2FA non è attiva");
+            throw new IllegalArgumentException("La verifica in 2 passaggi non è attiva");
         }
 
         user.setTotpEnabled(false);

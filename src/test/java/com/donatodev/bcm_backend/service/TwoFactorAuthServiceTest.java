@@ -615,7 +615,7 @@ class TwoFactorAuthServiceTest {
 
             IllegalArgumentException refused =
                     assertThrows(IllegalArgumentException.class, () -> twoFactorAuthService.confirm("123456"));
-            assertEquals("La 2FA è già attiva", refused.getMessage());
+            assertEquals("La verifica in 2 passaggi è già attiva", refused.getMessage());
         }
 
         @Test

@@ -134,7 +134,7 @@ public class RefreshTokenService {
         // admin from before the rule, a user just made admin) is not renewed:
         // the next login asks to set 2FA up.
         if (twoFactorPolicy.blocksSession(user)) {
-            throw new RefreshTokenException("Configura l'autenticazione a due fattori: accedi di nuovo");
+            throw new RefreshTokenException("Configura la verifica in 2 passaggi: accedi di nuovo");
         }
 
         String newRefreshToken = issueToken(user, refreshToken.getExpiryDate());
