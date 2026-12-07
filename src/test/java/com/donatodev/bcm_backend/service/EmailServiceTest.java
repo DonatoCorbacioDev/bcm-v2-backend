@@ -104,6 +104,17 @@ class EmailServiceTest {
     }
 
     @Test
+    @DisplayName("the reset email says how long the link lasts and what to do if the request was not yours")
+    void resetEmailSaysValidityAndWhatIfNotYou() throws Exception {
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        emailService.sendResetPasswordEmail(RECIPIENT, "http://reset-link", "anna.rossi", "Alfa Srl");
+
+        assertThat(htmlPart()).contains("Il link vale " + PasswordResetTokenService.VALIDITY_MINUTES + " minuti")
+                .contains("Se non hai chiesto tu di reimpostare la password, ignora questa email");
+    }
+
+    @Test
     @DisplayName("the reset link is encoded for the href attribute it sits in")
     void resetLinkIsEncodedForItsAttribute() throws Exception {
         when(mailSender.createMimeMessage()).thenReturn(message);

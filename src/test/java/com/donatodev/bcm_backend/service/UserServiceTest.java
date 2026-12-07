@@ -1085,6 +1085,49 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("The invitation names the inviter by first and last name, and no period doubles after S.r.l.")
+        void inviteNamesThePersonNotTheAccount() {
+            Organization organization = Organization.builder().id(TENANT).name("Officine Prova S.r.l.").build();
+            Managers manager = Managers.builder().id(uid(1)).firstName("Marco").lastName("Verdi")
+                    .email("marco@prova.example").organization(organization).build();
+            when(usersRepository.existsByUsername("marco@prova.example")).thenReturn(false);
+            when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
+            Users giulia = Users.builder().username("giulia")
+                    .manager(Managers.builder().firstName("Giulia").lastName("Bianchi").email("giulia@prova.example").build()).build();
+            when(usersRepository.findByUsername("giulia")).thenReturn(Optional.of(giulia));
+            when(usersRepository.findByOrganizationIdAndRoleRole(TENANT, "ADMIN")).thenReturn(List.of(giulia));
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated("giulia", null, List.of()));
+
+            userService.inviteUser("marco@prova.example", "MANAGER", uid(1));
+
+            verify(emailService).sendInviteEmail(eq("marco@prova.example"), any(), eq("Officine Prova S.r.l."),
+                    eq("Giulia Bianchi"), org.mockito.ArgumentMatchers.anyInt());
+            ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+            verify(emailService).sendEmail(eq("giulia@prova.example"), any(), body.capture());
+            assertTrue(body.getValue().contains("<strong>Giulia Bianchi</strong> ha invitato"));
+            assertTrue(body.getValue().contains("S.r.l.</strong> in BCM."));
+            // The account name still goes to the audit log, where the account is what counts.
+            verify(auditLogService).save(eq("USER_INVITED"), eq("Manager"), eq(uid(1)), eq("giulia"), eq(TENANT), any());
+        }
+
+        @Test
+        @DisplayName("Without a name on the inviter's profile the invitation falls back to the username")
+        void inviteFallsBackToTheUsername() {
+            Managers manager = Managers.builder().id(uid(1)).email("manager@company.com").build();
+            when(usersRepository.existsByUsername("newmanager")).thenReturn(false);
+            when(managersRepository.findByIdAndOrganizationId(uid(1), TENANT)).thenReturn(Optional.of(manager));
+            when(usersRepository.findByUsername("root")).thenReturn(
+                    Optional.of(Users.builder().username("root").manager(Managers.builder().build()).build()));
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated("root", null, List.of()));
+
+            userService.inviteUser("newmanager", "MANAGER", uid(1));
+
+            verify(emailService).sendInviteEmail(eq("newmanager"), any(), any(), eq("root"), org.mockito.ArgumentMatchers.anyInt());
+        }
+
+        @Test
         @DisplayName("The admins' notice skips an admin without email, and one failing never stops the others or the invite")
         void adminNoticeSurvivesMissingAndFailingEmails() {
             Managers manager = Managers.builder().id(uid(1)).email("manager@company.com").build();

@@ -79,7 +79,10 @@ public class EmailService implements IEmailService {
                 + HtmlUtils.htmlEscape(String.valueOf(username)) + "</strong> dell'organizzazione <strong>"
                 + HtmlUtils.htmlEscape(String.valueOf(organizationName)) + "</strong>:</p>"
                 // Built by the server, but encoded for its context like the rest (OWASP ASVS 1.2.1).
-                + "<p><a href=\"" + HtmlUtils.htmlEscape(String.valueOf(resetLink)) + "\">Reimposta password</a></p>",
+                + "<p><a href=\"" + HtmlUtils.htmlEscape(String.valueOf(resetLink)) + "\">Reimposta password</a></p>"
+                + "<p>Il link vale " + PasswordResetTokenService.VALIDITY_MINUTES + " minuti e si usa una volta sola."
+                + " Se non hai chiesto tu di reimpostare la password, ignora questa email: la password"
+                + " attuale resta valida.</p>",
                 "Error sending reset password email");
     }
 

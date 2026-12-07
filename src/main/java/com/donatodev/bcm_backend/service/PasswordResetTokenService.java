@@ -28,7 +28,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class PasswordResetTokenService {
 
-    private static final int VALIDITY_MINUTES = 30;
+    public static final int VALIDITY_MINUTES = 30;
 
     private final PasswordResetTokenRepository repository;
     private final UserService userService;

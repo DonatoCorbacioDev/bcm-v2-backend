@@ -405,14 +405,17 @@ public class UserService {
 		auditLogService.save("USER_INVITED", "Manager", manager.getId(),
 				invitedBy, orgId, "username=" + username + " role=MANAGER");
 		String link = frontendBaseUrl + "/complete-invite?token=" + token;
-		boolean emailSent = sendInvite(username, link, manager, invitedBy);
+		// The emails name a person, not an account: "Giulia Bianchi", not "giulia".
+		String inviterName = displayName(invitedBy);
+		boolean emailSent = sendInvite(username, link, manager, inviterName);
 		// Every admin hears of it: an invitation nobody in the company made
 		// (an intruder planting a way back in) does not go unnoticed.
 		// Plain words, not an alarm: a notice that reads like a scam lands in spam.
 		notifyAdmins(orgId, subjectName(manager) + ": invito inviato a " + username,
-				"<p>Ciao,</p><p><strong>" + HtmlUtils.htmlEscape(String.valueOf(invitedBy)) + "</strong> ha invitato <strong>"
+				"<p>Ciao,</p><p><strong>" + HtmlUtils.htmlEscape(inviterName) + "</strong> ha invitato <strong>"
 				+ HtmlUtils.htmlEscape(personOf(manager, username)) + "</strong> come responsabile di <strong>"
-				+ HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>. Il link per entrare vale "
+				// "in BCM" after the name: one ending in "S.r.l." would otherwise get a second period.
+				+ HtmlUtils.htmlEscape(organizationName(manager)) + "</strong> in BCM. Il link per entrare vale "
 				+ INVITE_VALIDITY_HOURS + " ore.</p>"
 				+ "<p>Gli inviti in attesa, con la possibilità di annullarli, sono in Impostazioni &rarr; Utenti.</p>");
 		return new InviteResult(link, emailSent);
@@ -455,6 +458,19 @@ public class UserService {
 	}
 
 	/** "Giorgio Bianchi (giorgio@acme.it)", or just the email when the profile has no name. */
+	/** The signed-in user's first and last name, from their manager record; the username when there is none. */
+	private String displayName(String username) {
+		if (username == null) {
+			return "Un amministratore";
+		}
+		return usersRepository.findByUsername(username)
+				.map(Users::getManager)
+				.map(m -> ((m.getFirstName() == null ? "" : m.getFirstName()) + " "
+						+ (m.getLastName() == null ? "" : m.getLastName())).trim())
+				.filter(name -> !name.isEmpty())
+				.orElse(username);
+	}
+
 	private static String personOf(Managers manager, String email) {
 		String name = ((manager.getFirstName() == null ? "" : manager.getFirstName()) + " "
 				+ (manager.getLastName() == null ? "" : manager.getLastName())).trim();
@@ -544,7 +560,7 @@ public class UserService {
 			notifyAdmins(manager.getOrganization().getId(),
 					subjectName(manager) + ": " + oneLine(person) + " è entrato in BCM",
 					"<p>Ciao,</p><p><strong>" + HtmlUtils.htmlEscape(person) + "</strong> ha accettato l'invito ed è"
-					+ " ora un responsabile di <strong>" + HtmlUtils.htmlEscape(organizationName(manager)) + "</strong>.</p>"
+					+ " ora un responsabile di <strong>" + HtmlUtils.htmlEscape(organizationName(manager)) + "</strong> in BCM.</p>"
 					+ "<p>Tutti gli utenti dell'azienda sono in Impostazioni &rarr; Utenti.</p>");
 		}
 	}
