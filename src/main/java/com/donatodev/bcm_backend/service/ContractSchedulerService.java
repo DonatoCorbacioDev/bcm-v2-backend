@@ -225,12 +225,6 @@ public class ContractSchedulerService {
     /** Which date a reminder is about. */
     enum ReminderKind { EXPIRY, NOTICE_DEADLINE }
 
-    /**
-     * Sends a threshold-based reminder email to the manager, about the end
-     * date or, for a contract renewing tacitly, the last day to give notice.
-     *
-     * @param daysLeft exact days remaining until that date (one of: 30, 14, 7, 1)
-     */
     /** "si rinnova automaticamente per altri 12 mesi", in the singular for one month. */
     static String renewalPhrase(Integer months) {
         if (months == null) {
@@ -241,6 +235,12 @@ public class ContractSchedulerService {
                 : "si rinnova automaticamente per altri " + months + " mesi";
     }
 
+    /**
+     * Sends a threshold-based reminder email to the manager, about the end
+     * date or, for a contract renewing tacitly, the last day to give notice.
+     *
+     * @param daysLeft exact days remaining until that date (one of: 30, 14, 7, 1)
+     */
     private void sendReminderEmail(Contracts contract, Managers manager, int daysLeft, ReminderKind kind) {
         boolean notice = kind == ReminderKind.NOTICE_DEADLINE;
         String number = contract.getContractNumber();
