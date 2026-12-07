@@ -9,7 +9,9 @@ import static com.donatodev.bcm_backend.support.TestIds.uid;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,11 +29,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.donatodev.bcm_backend.entity.ContractReminder;
+import com.donatodev.bcm_backend.entity.ContractReminder.EmailStatus;
 import com.donatodev.bcm_backend.entity.ContractReminder.Kind;
 import com.donatodev.bcm_backend.repository.ContractReminderRepository;
 
 @ExtendWith(MockitoExtension.class)
-@DisplayName("ContractReminderLog: which deadline reminders went out")
+@DisplayName("ContractReminderLog: which deadline reminders went out, per channel")
 class ContractReminderLogTest {
 
     private static final LocalDate DEADLINE = LocalDate.of(2027, 3, 31);
@@ -47,11 +50,11 @@ class ContractReminderLogTest {
     }
 
     @Test
-    @DisplayName("The first try writes the reminder with its key, one attempt and when the email went out")
-    void firstTry() {
+    @DisplayName("The first attempt writes the reminder with its key, one attempt and the email PENDING")
+    void firstAttempt() {
         found(null);
 
-        log.recordAttempt(KEY, true);
+        log.startAttempt(KEY, true);
 
         ArgumentCaptor<ContractReminder> saved = ArgumentCaptor.forClass(ContractReminder.class);
         verify(repository).save(saved.capture());
@@ -62,44 +65,67 @@ class ContractReminderLogTest {
         assertEquals(DEADLINE, r.getTargetDate());
         assertEquals(7, r.getThresholdDays());
         assertEquals(1, r.getAttempts());
-        assertNotNull(r.getEmailSentAt());
+        assertEquals(EmailStatus.PENDING, r.getEmailStatus());
         assertNotNull(r.getLastAttemptAt());
     }
 
     @Test
-    @DisplayName("A failed try counts, without a sent time; a later success adds it to the same row")
-    void retry() {
-        ContractReminder row = ContractReminder.builder().attempts(1).lastAttemptAt(Instant.EPOCH).build();
+    @DisplayName("An attempt for the in-app notification alone leaves the email's status as it was")
+    void appOnlyAttempt() {
+        ContractReminder row = ContractReminder.builder().attempts(1).emailStatus(EmailStatus.SENT).build();
         found(row);
 
-        log.recordAttempt(KEY, false);
+        log.startAttempt(KEY, false);
+
         assertEquals(2, row.getAttempts());
-        assertEquals(null, row.getEmailSentAt());
-
-        log.recordAttempt(KEY, true);
-        assertEquals(3, row.getAttempts());
-        assertNotNull(row.getEmailSentAt());
-        verify(repository, org.mockito.Mockito.times(2)).save(row);
+        assertEquals(EmailStatus.SENT, row.getEmailStatus());
     }
 
     @Test
-    @DisplayName("The time it went out is kept: a stray second success doesn't move it")
-    void keepsTheFirstSentTime() {
-        Instant sent = Instant.parse("2027-03-24T09:00:00Z");
-        ContractReminder row = ContractReminder.builder().attempts(1).emailSentAt(sent).build();
+    @DisplayName("The outcome: sent with its time, failed without, the in-app time once; an untried email untouched")
+    void finishAttempt() {
+        ContractReminder row = ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build();
         found(row);
 
-        log.recordAttempt(KEY, true);
+        log.finishAttempt(KEY, false, false);
+        assertEquals(EmailStatus.FAILED, row.getEmailStatus());
+        assertNull(row.getEmailSentAt());
+        assertNull(row.getAppNotifiedAt());
 
+        log.finishAttempt(KEY, true, true);
+        assertEquals(EmailStatus.SENT, row.getEmailStatus());
+        Instant sent = row.getEmailSentAt();
+        Instant notified = row.getAppNotifiedAt();
+        assertNotNull(sent);
+        assertNotNull(notified);
+
+        log.finishAttempt(KEY, null, true);
+        assertEquals(EmailStatus.SENT, row.getEmailStatus());
         assertSame(sent, row.getEmailSentAt());
+        assertSame(notified, row.getAppNotifiedAt());
     }
 
     @Test
-    @DisplayName("Settled once sent, or after 10 tries; open before")
-    void settled() {
-        assertTrue(ContractReminderLog.isSettled(ContractReminder.builder().attempts(1).emailSentAt(Instant.EPOCH).build()));
-        assertTrue(ContractReminderLog.isSettled(ContractReminder.builder().attempts(ContractReminderLog.MAX_EMAIL_ATTEMPTS).build()));
-        assertFalse(ContractReminderLog.isSettled(ContractReminder.builder().attempts(ContractReminderLog.MAX_EMAIL_ATTEMPTS - 1).build()));
+    @DisplayName("An outcome without its attempt is an error, not a new row")
+    void finishWithoutStart() {
+        found(null);
+
+        assertThrows(IllegalStateException.class, () -> log.finishAttempt(KEY, true, true));
+    }
+
+    @Test
+    @DisplayName("Email done when sent or unknown (PENDING), or after 10 tries; in-app done once created, unknown or after 10")
+    void done() {
+        assertTrue(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.SENT).build()));
+        assertTrue(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
+        assertFalse(ContractReminderLog.emailDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.FAILED).build()));
+        assertTrue(ContractReminderLog.emailDone(ContractReminder.builder()
+                .attempts(ContractReminderLog.MAX_ATTEMPTS).emailStatus(EmailStatus.FAILED).build()));
+
+        assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).appNotifiedAt(Instant.EPOCH).build()));
+        assertFalse(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.FAILED).build()));
+        assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(1).emailStatus(EmailStatus.PENDING).build()));
+        assertTrue(ContractReminderLog.appDone(ContractReminder.builder().attempts(ContractReminderLog.MAX_ATTEMPTS).build()));
     }
 
     @Test

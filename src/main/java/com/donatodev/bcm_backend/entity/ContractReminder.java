@@ -25,8 +25,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * One deadline reminder of one contract (V66): whether its email went out,
- * and how many times it was tried. Written by ContractReminderLog.
+ * One deadline reminder of one contract (V66, V68): whether its email and its
+ * in-app notification went out, and how many times it was tried. Written by
+ * ContractReminderLog.
  */
 @Entity
 @Table(name = "contract_reminders",
@@ -41,6 +42,12 @@ public class ContractReminder {
 
     /** Which date a reminder is about. */
     public enum Kind { EXPIRY, NOTICE_DEADLINE }
+
+    /**
+     * PENDING: handed to the mail server, outcome not recorded yet (or never,
+     * if recording it failed: then it most likely went out).
+     */
+    public enum EmailStatus { PENDING, SENT, FAILED }
 
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
@@ -66,8 +73,15 @@ public class ContractReminder {
     @Column(name = "attempts", nullable = false)
     private int attempts;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "email_status", nullable = false, length = 16)
+    private EmailStatus emailStatus;
+
     @Column(name = "email_sent_at")
     private Instant emailSentAt;
+
+    @Column(name = "app_notified_at")
+    private Instant appNotifiedAt;
 
     @Column(name = "last_attempt_at", nullable = false)
     private Instant lastAttemptAt;

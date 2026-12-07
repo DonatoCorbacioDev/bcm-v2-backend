@@ -665,21 +665,66 @@ class ContractSchedulerServiceTest {
                     eq("anna@example.com"),
                     eq("[BCM] Ultimo avviso — oggi è l'ultimo giorno per disdire il contratto MAN-2026"),
                     argThat(body -> body.contains("Oggi è <strong>l'ultimo giorno</strong> per disdire")));
-            verify(reminderLog).recordAttempt(new ContractReminderLog.Key(ORG.getId(), contract.getId(),
-                    ContractReminder.Kind.NOTICE_DEADLINE, today, 1), true);
+            verify(reminderLog).finishAttempt(new ContractReminderLog.Key(ORG.getId(), contract.getId(),
+                    ContractReminder.Kind.NOTICE_DEADLINE, today, 1), true, true);
         }
     }
 
     /**
-     * Reminders are recorded (ContractReminderLog): one missed while the server
-     * was down goes out late, a failed email is tried again, none goes twice.
+     * Reminders are recorded (ContractReminderLog, here over an in-memory
+     * table): one missed while the server was down goes out late, a failed
+     * channel is tried again on its own, and the email never goes twice, even
+     * when its outcome can't be recorded. Each test runs the job twice.
      */
     @Nested
-    @DisplayName("Unit Test: missed and failed reminders")
+    @DisplayName("Unit Test: missed and failed reminders, job run twice")
     @SuppressWarnings("unused")
     class VerifyReminderRecovery {
 
         private final LocalDate today = LocalDate.now(java.time.ZoneId.systemDefault());
+        /** The contract_reminders table: copies in and out, as a database would. */
+        private final java.util.Map<String, ContractReminder> table = new java.util.HashMap<>();
+        private int saves;
+        /** Which save calls fail (1-based), as a database that goes away would. */
+        private java.util.function.IntPredicate failingSave = n -> false;
+        private ContractSchedulerService service;
+
+        @org.junit.jupiter.api.BeforeEach
+        void setUp() {
+            com.donatodev.bcm_backend.repository.ContractReminderRepository repository =
+                    org.mockito.Mockito.mock(com.donatodev.bcm_backend.repository.ContractReminderRepository.class);
+            // Lenient: not every test reads or writes the table.
+            org.mockito.Mockito.lenient().when(repository.findByOrgIdAndContractIdAndKindAndTargetDateAndThresholdDays(
+                    any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt()))
+                    .thenAnswer(i -> java.util.Optional.ofNullable(table.get(
+                            row(i.getArgument(1), i.getArgument(2), i.getArgument(3), i.getArgument(4)))).map(this::copy));
+            org.mockito.Mockito.lenient().when(repository.save(any(ContractReminder.class))).thenAnswer(i -> {
+                if (failingSave.test(++saves)) {
+                    throw new IllegalStateException("database gone");
+                }
+                ContractReminder r = i.getArgument(0);
+                table.put(row(r.getContractId(), r.getKind(), r.getTargetDate(), r.getThresholdDays()), copy(r));
+                return r;
+            });
+            service = new ContractSchedulerService(contractsRepository, contractHistoryRepository, usersRepository,
+                    emailService, agentNotificationService, new ContractReminderLog(repository));
+        }
+
+        private String row(Object contractId, Object kind, Object date, Object threshold) {
+            return contractId + "|" + kind + "|" + date + "|" + threshold;
+        }
+
+        private ContractReminder copy(ContractReminder r) {
+            return ContractReminder.builder().id(r.getId()).orgId(r.getOrgId()).contractId(r.getContractId())
+                    .kind(r.getKind()).targetDate(r.getTargetDate()).thresholdDays(r.getThresholdDays())
+                    .attempts(r.getAttempts()).emailStatus(r.getEmailStatus()).emailSentAt(r.getEmailSentAt())
+                    .appNotifiedAt(r.getAppNotifiedAt()).lastAttemptAt(r.getLastAttemptAt()).build();
+        }
+
+        private ContractReminder only() {
+            assertEquals(1, table.size());
+            return table.values().iterator().next();
+        }
 
         private Contracts endingIn(int days) {
             Managers manager = new Managers();
@@ -687,18 +732,21 @@ class ContractSchedulerServiceTest {
             manager.setFirstName("Anna");
             manager.setLastName("Verdi");
             manager.setEmail("anna@example.com");
-            return Contracts.builder()
+            Contracts contract = Contracts.builder()
                     .id(uid(20)).contractNumber("FOR-2026")
                     .counterparty(Counterparty.builder().name("Rossi Forniture").type(CounterpartyType.SUPPLIER).build())
                     .status(ContractStatus.ACTIVE)
                     .startDate(today.minusYears(1)).endDate(today.plusDays(days))
                     .manager(manager).organization(ORG)
                     .build();
+            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
+                    .thenReturn(List.of(contract));
+            return contract;
         }
 
-        private ContractReminderLog.Key key(Contracts contract, int threshold) {
-            return new ContractReminderLog.Key(ORG.getId(), contract.getId(), ContractReminder.Kind.EXPIRY,
-                    contract.getEndDate(), threshold);
+        private void runTwice() {
+            service.sendExpirationNotifications();
+            service.sendExpirationNotifications();
         }
 
         @ParameterizedTest(name = "{0} days left -> threshold {1}")
@@ -711,103 +759,118 @@ class ContractSchedulerServiceTest {
         }
 
         @Test
-        @DisplayName("A 30-day reminder missed while the server was down goes out 2 days late, with the real count")
-        void sendsAMissedReminderLate() {
-            Contracts contract = endingIn(28);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
+        @DisplayName("Run twice, a reminder goes out once by email and once in the app")
+        void sendsOnce() {
+            endingIn(30);
 
-            schedulerService.sendExpirationNotifications();
+            runTwice();
 
-            verify(emailService).sendEmail(eq("anna@example.com"),
-                    eq("[BCM] Promemoria — il contratto FOR-2026 scade tra 28 giorni"), anyString());
-            verify(agentNotificationService).notifyExpiringContract(contract);
-            verify(reminderLog).recordAttempt(key(contract, 30), true);
+            verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, times(1)).notifyExpiringContract(any());
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
+            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
         }
 
         @Test
-        @DisplayName("A reminder already sent is not sent again, by email or in the app")
-        void neverSendsTwice() {
-            Contracts contract = endingIn(30);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
-            when(reminderLog.find(key(contract, 30))).thenReturn(java.util.Optional.of(
-                    ContractReminder.builder().attempts(1).emailSentAt(java.time.Instant.now()).build()));
+        @DisplayName("A 30-day reminder missed while the server was down goes out 2 days late, with the real count")
+        void sendsAMissedReminderLate() {
+            endingIn(28);
 
-            schedulerService.sendExpirationNotifications();
+            runTwice();
+
+            verify(emailService, times(1)).sendEmail(eq("anna@example.com"),
+                    eq("[BCM] Promemoria — il contratto FOR-2026 scade tra 28 giorni"), anyString());
+            assertEquals(30, only().getThresholdDays());
+        }
+
+        @Test
+        @DisplayName("A failed email is tried again; the in-app notification, which went, is not repeated")
+        void retriesTheFailedEmailOnly() {
+            endingIn(7);
+            doThrow(new IllegalStateException("smtp down")).doNothing()
+                    .when(emailService).sendEmail(anyString(), anyString(), anyString());
+
+            runTwice();
+
+            verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, times(1)).notifyExpiringContract(any());
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
+            assertEquals(2, only().getAttempts());
+        }
+
+        @Test
+        @DisplayName("A failed in-app notification is tried again; the email, which went, is not repeated")
+        void retriesTheFailedNotificationOnly() {
+            endingIn(7);
+            doThrow(new IllegalStateException("notifications down")).doNothing()
+                    .when(agentNotificationService).notifyExpiringContract(any());
+
+            runTwice();
+
+            verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, times(2)).notifyExpiringContract(any());
+            org.assertj.core.api.Assertions.assertThat(only().getAppNotifiedAt()).isNotNull();
+        }
+
+        @Test
+        @DisplayName("Sent but its outcome not recorded: neither the email nor the notification goes again")
+        void unknownOutcomeIsNotResent() {
+            endingIn(14);
+            failingSave = n -> n == 2; // the first attempt is written, its outcome isn't
+
+            runTwice();
+
+            verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            verify(agentNotificationService, times(1)).notifyExpiringContract(any());
+            assertEquals(ContractReminder.EmailStatus.PENDING, only().getEmailStatus());
+        }
+
+        @Test
+        @DisplayName("A reminder that can't be recorded is not sent, so a database down can't make it go every hour")
+        void unrecordedIsNotSent() {
+            endingIn(14);
+            failingSave = n -> true;
+
+            runTwice();
 
             verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
             verify(agentNotificationService, never()).notifyExpiringContract(any());
-            verify(reminderLog, never()).recordAttempt(any(), org.mockito.ArgumentMatchers.anyBoolean());
         }
 
         @Test
-        @DisplayName("A failed email is recorded as not sent, so the next run tries again")
-        void recordsAFailedEmail() {
-            Contracts contract = endingIn(7);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
-            doThrow(new IllegalStateException("smtp down")).when(emailService).sendEmail(anyString(), anyString(), anyString());
+        @DisplayName("Once the database is back, the reminder that couldn't be recorded goes out")
+        void sendsWhenTheDatabaseIsBack() {
+            endingIn(14);
+            failingSave = n -> n == 1;
 
-            schedulerService.sendExpirationNotifications();
+            runTwice();
 
-            verify(reminderLog).recordAttempt(key(contract, 7), false);
-        }
-
-        @Test
-        @DisplayName("A retry sends the email but doesn't repeat the in-app notification")
-        void retriesTheEmailOnly() {
-            Contracts contract = endingIn(7);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
-            when(reminderLog.find(key(contract, 7))).thenReturn(java.util.Optional.of(
-                    ContractReminder.builder().attempts(1).build()));
-
-            schedulerService.sendExpirationNotifications();
-
-            verify(emailService).sendEmail(eq("anna@example.com"), anyString(), anyString());
-            verify(agentNotificationService, never()).notifyExpiringContract(any());
-            verify(reminderLog).recordAttempt(key(contract, 7), true);
+            verify(emailService, times(1)).sendEmail(eq("anna@example.com"), anyString(), anyString());
+            assertEquals(ContractReminder.EmailStatus.SENT, only().getEmailStatus());
         }
 
         @Test
         @DisplayName("After 10 failed tries the reminder is given up")
         void givesUpAfterTenTries() {
             Contracts contract = endingIn(7);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
-            when(reminderLog.find(key(contract, 7))).thenReturn(java.util.Optional.of(
-                    ContractReminder.builder().attempts(ContractReminderLog.MAX_EMAIL_ATTEMPTS).build()));
+            table.put(row(contract.getId(), ContractReminder.Kind.EXPIRY, contract.getEndDate(), 7),
+                    ContractReminder.builder().orgId(ORG.getId()).contractId(contract.getId())
+                            .kind(ContractReminder.Kind.EXPIRY).targetDate(contract.getEndDate()).thresholdDays(7)
+                            .attempts(ContractReminderLog.MAX_ATTEMPTS).emailStatus(ContractReminder.EmailStatus.FAILED)
+                            .build());
 
-            schedulerService.sendExpirationNotifications();
+            runTwice();
 
             verify(emailService, never()).sendEmail(anyString(), anyString(), anyString());
-        }
-
-        @Test
-        @DisplayName("A reminder that can't be recorded doesn't stop the others")
-        void survivesARecordingFailure() {
-            Contracts first = endingIn(30);
-            Contracts second = endingIn(14);
-            second.setId(uid(21));
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(first, second));
-            doThrow(new IllegalStateException("db down")).when(reminderLog).recordAttempt(key(first, 30), true);
-
-            assertDoesNotThrow(() -> schedulerService.sendExpirationNotifications());
-
-            verify(emailService, times(2)).sendEmail(eq("anna@example.com"), anyString(), anyString());
-            verify(reminderLog).recordAttempt(key(second, 14), true);
+            verify(agentNotificationService, never()).notifyExpiringContract(any());
         }
 
         @Test
         @DisplayName("A contract ending today gets 'scade oggi', in the email and its subject")
         void endsToday() {
-            Contracts contract = endingIn(0);
-            when(contractsRepository.findByStatusAndEndDateBetween(eq(ContractStatus.ACTIVE), any(LocalDate.class), any(LocalDate.class)))
-                    .thenReturn(List.of(contract));
+            endingIn(0);
 
-            schedulerService.sendExpirationNotifications();
+            service.sendExpirationNotifications();
 
             verify(emailService).sendEmail(eq("anna@example.com"),
                     eq("[BCM] Ultimo avviso — il contratto FOR-2026 scade oggi"),
@@ -815,4 +878,3 @@ class ContractSchedulerServiceTest {
         }
     }
 }
-

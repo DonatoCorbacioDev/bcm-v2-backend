@@ -88,12 +88,13 @@ public class ContractSchedulerService {
     }
 
     /**
-     * Sends threshold-based reminder emails to managers at 30, 14, 7 and 1
-     * day(s) before the date that matters, each once (ContractReminderLog).
+     * Sends threshold-based reminders to managers, by email and in the app,
+     * at 30, 14, 7 and 1 day(s) before the date that matters, each once per
+     * channel (ContractReminderLog).
      * For a contract that renews tacitly with a stated notice period that date
      * is the last day to give notice (by its end date it would already be too
      * late), otherwise the end date. Runs every hour from 9 to 18: a failed
-     * email is tried again the next hour, and a reminder missed while the
+     * email or notification is tried again the next hour, and a reminder missed while the
      * server was down goes out late (CATCH_UP_DAYS) rather than never.
      */
     @Scheduled(cron = "0 0 9-18 * * *")
@@ -151,7 +152,9 @@ public class ContractSchedulerService {
         ContractReminderLog.Key key = new ContractReminderLog.Key(contract.getOrganization().getId(),
                 contract.getId(), kind, date, threshold.getAsInt());
         Optional<ContractReminder> previous = reminderLog.find(key);
-        if (previous.isPresent() && ContractReminderLog.isSettled(previous.get())) {
+        boolean emailDone = previous.map(ContractReminderLog::emailDone).orElse(false);
+        boolean appDone = previous.map(ContractReminderLog::appDone).orElse(false);
+        if (emailDone && appDone) {
             return 0;
         }
         Managers manager = contract.getManager();
@@ -160,37 +163,50 @@ public class ContractSchedulerService {
             logger.warn("Contract {} has no manager assigned or manager has no email", safeContractNumber);
             return 0;
         }
-        boolean sent = false;
+        // Recorded before anything goes out: what can't be recorded isn't sent, so it can't go twice.
+        try {
+            reminderLog.startAttempt(key, !emailDone);
+        } catch (RuntimeException e) {
+            logger.error("Reminder for contract {} not sent: it could not be recorded, will retry: {}",
+                    safeContractNumber, e.getClass().getSimpleName(), e);
+            return 0;
+        }
+        Boolean emailSent = emailDone ? null : sendReminder(contract, manager, daysLeft, kind, safeContractNumber);
+        boolean appNotified = !appDone && notifyInApp(contract, kind, safeContractNumber);
+        try {
+            reminderLog.finishAttempt(key, emailSent, appNotified);
+        } catch (RuntimeException e) {
+            // The email stays PENDING: it most likely went out, and is not sent again.
+            logger.error("Reminder for contract {}: its outcome could not be recorded, the email is not sent again: {}",
+                    safeContractNumber, e.getClass().getSimpleName(), e);
+        }
+        return Boolean.TRUE.equals(emailSent) ? 1 : 0;
+    }
+
+    private boolean sendReminder(Contracts contract, Managers manager, int daysLeft, Kind kind, String safeContractNumber) {
         try {
             sendReminderEmail(contract, manager, daysLeft, kind);
-            sent = true;
             String safeEmail = CRLF_PATTERN.matcher(manager.getEmail()).replaceAll("_");
             logger.info("{} notification sent for contract: {} ({}d) to manager: {}",
                     kind, safeContractNumber, daysLeft, safeEmail);
+            return true;
         } catch (Exception e) {
             logger.error("Failed to send expiration notification for contract: {}, will retry", safeContractNumber, e);
+            return false;
         }
-        // In the app once, on the first try: a retry is about the email only.
-        if (previous.isEmpty()) {
-            notifyInApp(contract, kind, safeContractNumber);
-        }
-        try {
-            reminderLog.recordAttempt(key, sent);
-        } catch (RuntimeException e) {
-            logger.error("Reminder for contract {} could not be recorded: {}", safeContractNumber, e.getClass().getSimpleName(), e);
-        }
-        return sent ? 1 : 0;
     }
 
-    private void notifyInApp(Contracts contract, Kind kind, String safeContractNumber) {
+    private boolean notifyInApp(Contracts contract, Kind kind, String safeContractNumber) {
         try {
             if (kind == Kind.NOTICE_DEADLINE) {
                 agentNotificationService.notifyNoticeDeadline(contract);
             } else {
                 agentNotificationService.notifyExpiringContract(contract);
             }
+            return true;
         } catch (Exception e) {
-            logger.error("Failed to create in-app notification for contract: {}", safeContractNumber, e);
+            logger.error("Failed to create in-app notification for contract: {}, will retry", safeContractNumber, e);
+            return false;
         }
     }
 
