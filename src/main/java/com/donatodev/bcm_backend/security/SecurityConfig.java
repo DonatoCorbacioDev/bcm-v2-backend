@@ -76,6 +76,11 @@ public class SecurityConfig {
                 // errors raised in controllers; this covers those raised in filters.
                 // The error body never carries details in prod (server.error.*).
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                // A streamed body (the data export) is finished on an async dispatch
+                // that carries no JWT either: it continues a request already
+                // authorized on its first dispatch, and refusing it cut the ZIP
+                // short after the response had started (ExportOverHttpTest).
+                .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // /actuator/prometheus alongside /actuator/health: both are read-only,
                 // low-sensitivity ops endpoints meant to be polled by infra (a scraper
