@@ -287,11 +287,17 @@ public class ContractSchedulerService {
         String dateRows;
         String closing;
         if (notice) {
-            String renewal = contract.getRenewalMonths() != null
-                    ? "si rinnova automaticamente per altri " + contract.getRenewalMonths() + " mesi"
-                    : "si rinnova automaticamente";
+            Integer months = contract.getRenewalMonths();
+            String renewal;
+            if (months == null) {
+                renewal = "si rinnova automaticamente";
+            } else if (months == 1) {
+                renewal = "si rinnova automaticamente per un altro mese";
+            } else {
+                renewal = "si rinnova automaticamente per altri " + months + " mesi";
+            }
             title = "Termine di disdetta in arrivo";
-            bannerText = "Restano <strong>" + daysLeft + dayWord + "</strong> per disdire il contratto seguente: "
+            bannerText = (daysLeft == 1 ? "Resta" : "Restano") + " <strong>" + daysLeft + dayWord + "</strong> per disdire il contratto seguente: "
                     + "dopo, " + renewal + ".";
             dateRows = "<div class=\"detail\"><span class=\"label\">Ultimo giorno per disdire:</span>"
                     + " <span class=\"value\">" + contract.noticeDeadline().format(italianDate) + "</span></div>"

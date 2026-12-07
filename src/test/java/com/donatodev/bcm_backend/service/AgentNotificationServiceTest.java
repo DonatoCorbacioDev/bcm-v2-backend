@@ -458,7 +458,7 @@ class AgentNotificationServiceTest {
             agentNotificationService.notifyNoticeDeadline(renewing(manager(), LocalDate.now().plusDays(31), 30));
 
             verify(notificationService).createForUser(any(UUID.class), any(UUID.class), anyString(),
-                    contains("Restano 1 giorno per disdire"), any());
+                    contains("Resta 1 giorno per disdire"), any());
         }
 
         @Test

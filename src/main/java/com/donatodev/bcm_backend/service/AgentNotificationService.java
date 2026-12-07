@@ -83,7 +83,7 @@ public class AgentNotificationService {
                     user.getId(),
                     user.getOrganization().getId(),
                     "Termine di disdetta in arrivo",
-                    "Restano " + daysLeft + dayWord + " per disdire il contratto " + contract.getContractNumber()
+                    (daysLeft == 1 ? "Resta " : "Restano ") + daysLeft + dayWord + " per disdire il contratto " + contract.getContractNumber()
                             + " (" + contract.getCounterparty().getName() + "), poi si rinnova automaticamente",
                     NotificationType.WARNING
             );

@@ -538,6 +538,21 @@ class ContractSchedulerServiceTest {
         }
 
         @Test
+        @DisplayName("The last reminder reads in the singular: one day left, one more month")
+        void lastReminderInTheSingular() {
+            // Notice deadline tomorrow, a one-month renewal.
+            Contracts contract = tacitContract(30, 1, today.plusDays(31));
+            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+                    .thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"), anyString(),
+                    argThat(body -> body.contains("Resta <strong>1 giorno</strong> per disdire")
+                            && body.contains("si rinnova automaticamente per un altro mese")));
+        }
+
+        @Test
         @DisplayName("Reminds 30 days before the notice deadline, not before the end date")
         void remindsAboutTheNoticeDeadline() {
             // Notice deadline in 30 days, end date 120 days away.
