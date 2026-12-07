@@ -17,6 +17,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -77,6 +78,17 @@ class OrganizationPurgeServiceTest {
         when(jdbc.queryForList(contains("SELECT DISTINCT m.email"), eq(String.class), eq(ORG.toString())))
                 .thenReturn(List.of("admin@acme.test"));
         when(jdbc.queryForObject(anyString(), eq(Integer.class), eq(ORG.toString()))).thenReturn(3);
+        pendingFiles(ORG, legacyId);
+    }
+
+    /** The row organization_file_purges holds for a deleted organization whose files are still there. */
+    private void pendingFiles(UUID orgId, Long legacyId) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("legacy_id", legacyId);
+        row.put("organization_name", "Acme S.r.l.");
+        row.put("admin_emails", "admin@acme.test");
+        when(jdbc.queryForList(contains("FROM organization_file_purges WHERE"), eq(orgId.toString())))
+                .thenReturn(List.of(row));
     }
 
     private void due(UUID... ids) {
@@ -97,7 +109,10 @@ class OrganizationPurgeServiceTest {
         for (String statement : OrganizationPurgeService.DELETE_STATEMENTS) {
             order.verify(jdbc).update(statement, ORG.toString());
         }
+        order.verify(jdbc).update(startsWith("INSERT INTO organization_file_purges"), eq(ORG.toString()), eq(LEGACY_ID),
+                eq("Acme S.r.l."), eq("admin@acme.test"), any(Timestamp.class));
         order.verify(storage).deleteOrganizationFiles(ORG, LEGACY_ID);
+        order.verify(jdbc).update("DELETE FROM organization_file_purges WHERE purged_org_id = ?", ORG.toString());
         order.verify(emailService).sendOrganizationDeleted("admin@acme.test", "Acme S.r.l.");
         verify(auditLogService).save("ORGANIZATION_DELETED", "Organization", ORG, "system", ORG,
                 "Organization deleted as scheduled: 3 contracts, 3 users");
@@ -175,15 +190,75 @@ class OrganizationPurgeServiceTest {
     }
 
     @Test
-    @DisplayName("Files or emails failing after the commit still count the organization as deleted")
-    void afterCommitFailuresAreLogged() {
+    @DisplayName("Files failing after the commit: deleted, but no 'complete' email, and kept for the next night")
+    void fileFailureWaitsForTheRetry() {
         organization(LocalDateTime.now().minusDays(1), "FREE", null);
         when(storage.deleteOrganizationFiles(ORG, LEGACY_ID)).thenThrow(new IllegalStateException("disk"));
+
+        assertThat(service.purge(ORG)).isTrue();
+
+        verify(jdbc).update(startsWith("UPDATE organization_file_purges SET attempts = attempts + 1"),
+                any(Timestamp.class), eq(ORG.toString()));
+        verify(jdbc, never()).update("DELETE FROM organization_file_purges WHERE purged_org_id = ?", ORG.toString());
+        verify(emailService, never()).sendOrganizationDeleted(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("A failed confirmation email doesn't bring the deletion back to the queue")
+    void emailFailureStillCompletes() {
+        organization(LocalDateTime.now().minusDays(1), "FREE", null);
         doThrow(new IllegalStateException("smtp")).when(emailService).sendOrganizationDeleted(anyString(), anyString());
 
         assertThat(service.purge(ORG)).isTrue();
 
-        verify(emailService).sendOrganizationDeleted("admin@acme.test", "Acme S.r.l.");
+        verify(jdbc).update("DELETE FROM organization_file_purges WHERE purged_org_id = ?", ORG.toString());
+    }
+
+    @Test
+    @DisplayName("The next night removes the files left behind, then sends the email; a failing one doesn't stop the others")
+    void retriesLeftoverFiles() {
+        UUID stuck = uid(8);
+        when(jdbc.queryForList(startsWith("SELECT purged_org_id FROM organization_file_purges"), eq(String.class)))
+                .thenReturn(List.of(stuck.toString(), ORG.toString()));
+        pendingFiles(stuck, null);
+        pendingFiles(ORG, LEGACY_ID);
+        when(storage.deleteOrganizationFiles(stuck, null)).thenThrow(new IllegalStateException("disk"));
+        due();
+
+        service.purgeDueOrganizations();
+
+        verify(storage).deleteOrganizationFiles(ORG, LEGACY_ID);
+        verify(jdbc).update("DELETE FROM organization_file_purges WHERE purged_org_id = ?", ORG.toString());
+        verify(emailService, times(1)).sendOrganizationDeleted("admin@acme.test", "Acme S.r.l.");
+    }
+
+    @Test
+    @DisplayName("Nothing pending: nothing to remove; no admin left: no email")
+    void nothingPendingOrNoAdmin() {
+        assertThat(service.removeFiles(ORG)).isTrue();
+        verify(storage, never()).deleteOrganizationFiles(any(UUID.class), any());
+
+        Map<String, Object> row = new HashMap<>();
+        row.put("legacy_id", null);
+        row.put("organization_name", "Acme S.r.l.");
+        row.put("admin_emails", "");
+        when(jdbc.queryForList(contains("FROM organization_file_purges WHERE"), eq(ORG.toString()))).thenReturn(List.of(row));
+        assertThat(service.removeFiles(ORG)).isTrue();
+        verify(emailService, never()).sendOrganizationDeleted(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("A retry that can't even read its row is logged and the others go on")
+    void unreadableRetry() {
+        when(jdbc.queryForList(startsWith("SELECT purged_org_id FROM organization_file_purges"), eq(String.class)))
+                .thenReturn(List.of(uid(8).toString(), ORG.toString()));
+        when(jdbc.queryForList(contains("FROM organization_file_purges WHERE"), eq(uid(8).toString())))
+                .thenThrow(new IllegalStateException("db down"));
+        pendingFiles(ORG, LEGACY_ID);
+
+        service.retryFileRemovals();
+
+        verify(storage).deleteOrganizationFiles(ORG, LEGACY_ID);
     }
 
     @Test

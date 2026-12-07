@@ -53,7 +53,7 @@ class OrganizationPurgeIT extends AbstractMySQLIntegrationTest {
 
     @Autowired private DataSource dataSource;
     @Autowired private OrganizationPurgeService purgeService;
-    @Autowired private LocalStorageService storage;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean private LocalStorageService storage;
     @MockitoBean private IEmailService emailService;
 
     private JdbcTemplate jdbc;
@@ -106,6 +106,7 @@ class OrganizationPurgeIT extends AbstractMySQLIntegrationTest {
         }
         verify(emailService).sendOrganizationDeleted(doomed.adminEmail(), doomed.name());
         verify(emailService, never()).sendOrganizationDeleted(eq(other.adminEmail()), anyString());
+        assertThat(pendingFiles(doomed.orgId())).as("nothing left to finish").isZero();
     }
 
     @Test
@@ -148,6 +149,37 @@ class OrganizationPurgeIT extends AbstractMySQLIntegrationTest {
             assertThat(storage.readDocument(path)).as(path).isNotEmpty();
         }
         verify(emailService, never()).sendOrganizationDeleted(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("Files that can't be removed wait for the next night: no 'deleted' email until they are gone")
+    void finishesTheFilesOnALaterNight() {
+        Seeded doomed = seed("Stuck");
+        schedule(doomed.orgId(), "NOW() - INTERVAL 1 DAY");
+        org.mockito.Mockito.doThrow(new IllegalStateException("disk")).when(storage)
+                .deleteOrganizationFiles(org.mockito.ArgumentMatchers.eq(doomed.orgId()), org.mockito.ArgumentMatchers.any());
+
+        assertThat(purgeService.purgeDueOrganizations()).isEqualTo(1);
+
+        assertThat(countWhere("organizations", "id", doomed.orgId())).isZero();
+        assertThat(pendingFiles(doomed.orgId())).isOne();
+        for (String path : doomed.files()) {
+            assertThat(storage.readDocument(path)).as(path).isNotEmpty();
+        }
+        verify(emailService, never()).sendOrganizationDeleted(anyString(), anyString());
+
+        org.mockito.Mockito.reset(storage);
+        purgeService.purgeDueOrganizations();
+
+        assertThat(pendingFiles(doomed.orgId())).isZero();
+        for (String path : doomed.files()) {
+            assertThatThrownBy(() -> storage.readDocument(path)).as(path).isInstanceOf(RuntimeException.class);
+        }
+        verify(emailService).sendOrganizationDeleted(doomed.adminEmail(), doomed.name());
+    }
+
+    private int pendingFiles(UUID orgId) {
+        return countWhere("organization_file_purges", "purged_org_id", orgId);
     }
 
     // ── seeding ──────────────────────────────────────────────────────────────

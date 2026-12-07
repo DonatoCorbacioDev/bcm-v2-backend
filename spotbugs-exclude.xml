@@ -311,6 +311,20 @@
         <Bug pattern="THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION"/>
     </Match>
 
+    <!-- CRLF_INJECTION_LOGS in OrganizationPurgeService.retryFileRemovals()
+         and removeFiles(): they log only organization ids, which the job itself
+         wrote as UUIDs into organization_file_purges (a UUID's text has no line
+         break), counts and exception class names. FindSecBugs taints any value
+         read from the database. -->
+    <Match>
+        <Class name="com.donatodev.bcm_backend.service.OrganizationPurgeService"/>
+        <Or>
+            <Method name="retryFileRemovals"/>
+            <Method name="removeFiles"/>
+        </Or>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+    </Match>
+
     <!-- SQL_INJECTION_SPRING_JDBC in OrganizationPurgeService: every SQL
          string is a compile-time literal - the immutable DELETE_STATEMENTS
          list and the two COUNT queries passed to count() - and the org id is

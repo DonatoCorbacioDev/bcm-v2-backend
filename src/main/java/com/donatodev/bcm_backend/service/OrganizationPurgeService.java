@@ -31,7 +31,10 @@ import com.donatodev.bcm_backend.entity.SubscriptionTier;
  * Each organization is deleted in its own transaction, so a failure rolls
  * that one back in full, leaves it scheduled for the next night and doesn't
  * stop the others. Files are removed only after the commit: a rollback must
- * never leave rows pointing at files that are gone.
+ * never leave rows pointing at files that are gone. The same transaction
+ * writes a row in {@code organization_file_purges} (V67): if the files can't
+ * be removed it stays, the next night tries again, and the admins hear the
+ * deletion is complete only when it is.
  * <p>
  * Kept on purpose: {@code terms_acceptances} (proof of the contract, 10 years,
  * see V47; no foreign key, so nothing cascades into it) and one
@@ -79,7 +82,7 @@ public class OrganizationPurgeService {
             "DELETE FROM organizations WHERE id = ?");
 
     /** What has to be known about an organization before its rows are gone. */
-    record DeletedOrganization(UUID id, Long legacyId, String name, List<String> adminEmails, int contracts, int users) {}
+    record DeletedOrganization(UUID id, int contracts, int users) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
@@ -104,6 +107,7 @@ public class OrganizationPurgeService {
      */
     @Scheduled(cron = "0 0 2 * * *")
     public int purgeDueOrganizations() {
+        retryFileRemovals();
         // Ordered by when deletion was scheduled: ids carry no order (ADR-0009).
         List<UUID> due = jdbc.queryForList(
                 "SELECT id FROM organizations WHERE deletion_scheduled_for <= ? ORDER BY deletion_scheduled_for, id",
@@ -136,27 +140,69 @@ public class OrganizationPurgeService {
             return false;
         }
         DeletedOrganization deleted = result.get();
+        logger.info("Organization {} deleted: {} contracts, {} users.", orgId, deleted.contracts(), deleted.users());
+        removeFiles(orgId);
+        return true;
+    }
 
-        int files = 0;
-        try {
-            files = storage.deleteOrganizationFiles(orgId, deleted.legacyId());
-        } catch (RuntimeException e) {
-            // The rows are gone, so nothing points at these files any more:
-            // they need removing by hand, but must not block the emails.
-            logger.error("Organization {} deleted, but its files could not be removed: {}",
-                    orgId, e.getClass().getSimpleName(), e);
-        }
-        for (String email : deleted.adminEmails()) {
+    /** File removals an earlier run could not finish, oldest first. */
+    void retryFileRemovals() {
+        List<String> pending = jdbc.queryForList(
+                "SELECT purged_org_id FROM organization_file_purges ORDER BY created_at, purged_org_id", String.class);
+        for (String orgId : pending) {
             try {
-                emailService.sendOrganizationDeleted(email, deleted.name());
+                removeFiles(UUID.fromString(orgId));
+            } catch (RuntimeException e) {
+                logger.error("File removal of deleted organization {} could not be retried: {}",
+                        orgId, e.getClass().getSimpleName(), e);
+            }
+        }
+    }
+
+    /**
+     * Removes the files of an organization whose rows are gone (its row in
+     * organization_file_purges says so), then tells its admins. If the files
+     * can't be removed the row stays, for the next night, and no email says
+     * the deletion is complete.
+     *
+     * @return true once nothing is left to do for this organization
+     */
+    boolean removeFiles(UUID orgId) {
+        String id = orgId.toString();
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT legacy_id, organization_name, admin_emails FROM organization_file_purges WHERE purged_org_id = ?", id);
+        if (rows.isEmpty()) {
+            return true;
+        }
+        Map<String, Object> row = rows.get(0);
+        Long legacyId = row.get("legacy_id") instanceof Number n ? n.longValue() : null;
+        int files;
+        try {
+            files = storage.deleteOrganizationFiles(orgId, legacyId);
+        } catch (RuntimeException e) {
+            jdbc.update("UPDATE organization_file_purges SET attempts = attempts + 1, last_attempt_at = ?"
+                    + " WHERE purged_org_id = ?", Timestamp.valueOf(now()), id);
+            logger.error("Organization {} deleted, but its files could not be removed: will retry next night. {}",
+                    orgId, e.getClass().getSimpleName(), e);
+            return false;
+        }
+        // Gone before the emails: a failed email must not bring the deletion back to the queue.
+        jdbc.update("DELETE FROM organization_file_purges WHERE purged_org_id = ?", id);
+        logger.info("Organization {}: {} files removed, deletion complete.", orgId, files);
+        String name = (String) row.get("organization_name");
+        for (String email : splitEmails((String) row.get("admin_emails"))) {
+            try {
+                emailService.sendOrganizationDeleted(email, name);
             } catch (RuntimeException e) {
                 logger.warn("Organization {} deleted, but a confirmation email failed: {}",
                         orgId, e.getClass().getSimpleName());
             }
         }
-        logger.info("Organization {} deleted: {} contracts, {} users, {} files.",
-                orgId, deleted.contracts(), deleted.users(), files);
         return true;
+    }
+
+    private static List<String> splitEmails(String emails) {
+        return emails == null || emails.isBlank() ? List.of() : List.of(emails.split("\n"));
     }
 
     /** Empty when the organization is skipped: gone, no longer due, or on a paid plan again. */
@@ -192,11 +238,18 @@ public class OrganizationPurgeService {
         for (String statement : DELETE_STATEMENTS) {
             jdbc.update(statement, id);
         }
+        // Until its files are gone (removeFiles): the name and addresses only for the closing email.
+        jdbc.update("INSERT INTO organization_file_purges (purged_org_id, legacy_id, organization_name, admin_emails,"
+                + " attempts, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                id, legacyIdOf(org), org.get("name"), String.join("\n", adminEmails), Timestamp.valueOf(now()));
         // Ids and counts only: the name and the people are what was asked to be forgotten.
         auditLogService.save(AUDIT_ACTION, "Organization", orgId, AUDIT_USER, orgId,
                 "Organization deleted as scheduled: " + contracts + " contracts, " + users + " users");
-        Long legacyId = org.get("legacy_id") instanceof Number n ? n.longValue() : null;
-        return Optional.of(new DeletedOrganization(orgId, legacyId, (String) org.get("name"), adminEmails, contracts, users));
+        return Optional.of(new DeletedOrganization(orgId, contracts, users));
+    }
+
+    private static Long legacyIdOf(Map<String, Object> org) {
+        return org.get("legacy_id") instanceof Number n ? n.longValue() : null;
     }
 
     private int count(String sql, String orgId) {
