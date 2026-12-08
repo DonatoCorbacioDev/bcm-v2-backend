@@ -70,6 +70,10 @@ public interface ElectronicInvoiceRepository extends JpaRepository<ElectronicInv
 
     Optional<ElectronicInvoice> findByIdAndContractId(UUID id, UUID contractId);
 
+    /** Its files' paths, to remove them from disk when the contract is deleted (ContractService). */
+    @Query("SELECT ei.storagePath FROM ElectronicInvoice ei WHERE ei.contract.id = :contractId AND ei.contract.organization.id = :orgId")
+    List<String> findStoragePathsByOrgIdAndContractId(@Param("orgId") UUID orgId, @Param("contractId") UUID contractId);
+
     /**
      * The invoices a SEPA batch is about to pay, locked for the rest of the
      * transaction (OWASP API6): a second request for the same invoices (a

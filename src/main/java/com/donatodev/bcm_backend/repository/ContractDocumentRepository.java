@@ -23,6 +23,10 @@ public interface ContractDocumentRepository extends JpaRepository<ContractDocume
 
     Optional<ContractDocument> findByIdAndContractId(UUID id, UUID contractId);
 
+    /** Its files' paths, to remove them from disk when the contract is deleted (ContractService). */
+    @Query("SELECT d.storagePath FROM ContractDocument d WHERE d.contract.id = :contractId AND d.contract.organization.id = :orgId")
+    List<String> findStoragePathsByOrgIdAndContractId(@Param("orgId") UUID orgId, @Param("contractId") UUID contractId);
+
     List<ContractDocument> findByOrgIdAndEmbeddingIsNotNull(UUID orgId);
 
     List<ContractDocument> findByVersionGroupIdOrderByVersionNumberDesc(UUID versionGroupId);

@@ -52,6 +52,7 @@ import com.donatodev.bcm_backend.dto.ContractStatsResponse;
 import com.donatodev.bcm_backend.dto.ContractsByAreaDTO;
 import com.donatodev.bcm_backend.dto.ContractsTimelineDTO;
 import com.donatodev.bcm_backend.dto.TopManagerDTO;
+import com.donatodev.bcm_backend.entity.Organization;
 import com.donatodev.bcm_backend.entity.BusinessAreas;
 import com.donatodev.bcm_backend.entity.ContractStatus;
 import com.donatodev.bcm_backend.entity.Contracts;
@@ -127,6 +128,15 @@ class ContractServiceTest {
 
     @Mock
     private ContractAccessGuard contractAccessGuard;
+
+    @Mock
+    private com.donatodev.bcm_backend.repository.ContractDocumentRepository documentRepository;
+
+    @Mock
+    private com.donatodev.bcm_backend.repository.SepaPaymentBatchRepository sepaBatchRepository;
+
+    @Mock
+    private StoredFileDeletions fileDeletions;
 
     @InjectMocks
     private ContractService contractService;
@@ -943,14 +953,21 @@ class ContractServiceTest {
          */
         @Test
         @Order(6)
-        @DisplayName("Delete contract calls repository")
+        @DisplayName("Delete contract records its documents', invoices' and SEPA files for deletion, then deletes it")
         void shouldDeleteContract() {
-            Contracts contract = Contracts.builder().id(uid(1)).build();
+            Contracts contract = Contracts.builder().id(uid(1)).organization(Organization.builder().id(TENANT).build()).build();
             when(contractsRepository.findByIdAndOrganization_Id(uid(1), TENANT)).thenReturn(Optional.of(contract));
+            when(documentRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("contracts/a.pdf", "contracts/b.pdf"));
+            when(invoiceRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("invoices/c.xml"));
+            when(sepaBatchRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("sepa/d.xml"));
 
             contractService.deleteContract(uid(1));
 
-            verify(contractsRepository, times(1)).delete(contract);
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(fileDeletions, contractsRepository);
+            for (String path : List.of("contracts/a.pdf", "contracts/b.pdf", "invoices/c.xml", "sepa/d.xml")) {
+                order.verify(fileDeletions).deleteAfterCommit(path);
+            }
+            order.verify(contractsRepository, times(1)).delete(contract);
         }
 
         /**

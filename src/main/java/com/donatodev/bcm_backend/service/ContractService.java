@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -61,12 +62,14 @@ import com.donatodev.bcm_backend.exception.UserNotFoundException;
 import com.donatodev.bcm_backend.exception.StaleDataException;
 import com.donatodev.bcm_backend.mapper.ContractMapper;
 import com.donatodev.bcm_backend.repository.BusinessAreasRepository;
+import com.donatodev.bcm_backend.repository.ContractDocumentRepository;
 import com.donatodev.bcm_backend.repository.ContractHistoryRepository;
 import com.donatodev.bcm_backend.repository.ContractsRepository;
 import com.donatodev.bcm_backend.repository.CounterpartiesRepository;
 import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.repository.FinancialTypesRepository;
 import com.donatodev.bcm_backend.repository.FinancialValuesRepository;
+import com.donatodev.bcm_backend.repository.SepaPaymentBatchRepository;
 import com.donatodev.bcm_backend.repository.UsersRepository;
 
 /**
@@ -97,6 +100,9 @@ public class ContractService {
     private final ElectronicInvoiceRepository invoiceRepository;
     private final FinancialValuesRepository financialValuesRepository;
     private final TierLimitService tierLimitService;
+    private final ContractDocumentRepository documentRepository;
+    private final SepaPaymentBatchRepository sepaBatchRepository;
+    private final StoredFileDeletions fileDeletions;
 
     public ContractService(
             ContractsRepository contractsRepository,
@@ -110,7 +116,10 @@ public class ContractService {
             ContractFinancialGenerationService contractFinancialGenerationService,
             ElectronicInvoiceRepository invoiceRepository,
             FinancialValuesRepository financialValuesRepository,
-            TierLimitService tierLimitService
+            TierLimitService tierLimitService,
+            ContractDocumentRepository documentRepository,
+            SepaPaymentBatchRepository sepaBatchRepository,
+            StoredFileDeletions fileDeletions
     ) {
         this.contractsRepository = contractsRepository;
         this.contractMapper = contractMapper;
@@ -124,6 +133,9 @@ public class ContractService {
         this.invoiceRepository = invoiceRepository;
         this.financialValuesRepository = financialValuesRepository;
         this.tierLimitService = tierLimitService;
+        this.documentRepository = documentRepository;
+        this.sepaBatchRepository = sepaBatchRepository;
+        this.fileDeletions = fileDeletions;
     }
 
     // The update path doesn't go through ContractMapper, so these mirror its
@@ -371,12 +383,21 @@ public class ContractService {
     }
 
     /**
-     * Deletes a contract by its ID.
+     * Deletes a contract by its ID. The database removes its documents,
+     * invoices and SEPA files with it (ON DELETE CASCADE), never the files on
+     * disk: their paths are recorded first, in this transaction, and removed
+     * after the commit or on a later night (StoredFileDeletions).
      */
     @Transactional
     public void deleteContract(UUID id) {
         Contracts contract = findContractInScope(id)
                 .orElseThrow(() -> new ContractNotFoundException(MSG_CONTRACT_NOT_FOUND_PREFIX + id));
+        UUID orgId = contract.getOrganization().getId();
+        Stream.of(documentRepository.findStoragePathsByOrgIdAndContractId(orgId, id),
+                        invoiceRepository.findStoragePathsByOrgIdAndContractId(orgId, id),
+                        sepaBatchRepository.findStoragePathsByOrgIdAndContractId(orgId, id))
+                .flatMap(List::stream)
+                .forEach(fileDeletions::deleteAfterCommit);
         contractsRepository.delete(contract);
     }
 
