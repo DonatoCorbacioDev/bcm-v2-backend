@@ -121,6 +121,30 @@ class ContractAccessGuardTest {
     }
 
     @Nested
+    @DisplayName("lockForNewFile: the contract locked, in this organization, before a file is written")
+    @SuppressWarnings("unused")
+    class LockForNewFile {
+
+        @Test
+        @DisplayName("locks it with the organization's id")
+        void locksWithinTheOrganization() {
+            when(contractsRepository.findByIdForUpdate(CONTRACT_ID, TENANT)).thenReturn(Optional.of(fakeContract()));
+
+            contractAccessGuard.lockForNewFile(CONTRACT_ID);
+
+            verify(contractsRepository).findByIdForUpdate(CONTRACT_ID, TENANT);
+        }
+
+        @Test
+        @DisplayName("refuses when the contract is gone (deleted meanwhile): nothing gets written")
+        void refusesADeletedContract() {
+            when(contractsRepository.findByIdForUpdate(CONTRACT_ID, TENANT)).thenReturn(Optional.empty());
+
+            assertThrows(ContractNotFoundException.class, () -> contractAccessGuard.lockForNewFile(CONTRACT_ID));
+        }
+    }
+
+    @Nested
     @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
     @DisplayName("checkManagerCanAccess")
     @SuppressWarnings("unused")

@@ -291,6 +291,7 @@ public class ContractDocumentService {
 
     private ContractDocument saveNewVersion(Contracts contract, UUID orgId, byte[] bytes, String fileName,
                                              UUID versionGroupId, int versionNumber) {
+        contractAccessGuard.lockForNewFile(contract.getId());
         // Before a byte is written: a full quota leaves nothing on disk.
         storageQuota.requireRoom(orgId, bytes.length);
         String storagePath = localStorageService.storeDocument(orgId, contract.getId(), bytes);

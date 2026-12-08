@@ -120,6 +120,7 @@ public class ElectronicInvoiceService {
                     "Questa fattura risulta già caricata (fornitore, numero e tipo documento coincidono)");
         }
 
+        contractAccessGuard.lockForNewFile(contractId);
         // Before a byte is written: a full quota leaves nothing on disk.
         storageQuota.requireRoom(orgId, bytes.length);
         String storagePath = localStorageService.storeInvoice(orgId, contractId, bytes);

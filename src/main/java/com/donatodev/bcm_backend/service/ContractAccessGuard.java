@@ -49,6 +49,20 @@ public class ContractAccessGuard {
     }
 
     /**
+     * Locks the contract (SELECT ... FOR UPDATE, this organization only) before
+     * a file is written for it, until the transaction ends. Deleting the
+     * contract takes the same lock before listing its files
+     * (ContractService.deleteContract), so the two never overlap: a file
+     * written first is on that list; a contract deleted first refuses the
+     * upload here, before anything reaches the disk (Codex review 6).
+     */
+    public void lockForNewFile(UUID contractId) {
+        UUID orgId = TenantContext.require();
+        contractsRepository.findByIdForUpdate(contractId, orgId)
+                .orElseThrow(() -> new ContractNotFoundException("Contratto ID " + contractId + " non trovato"));
+    }
+
+    /**
      * The contracts the caller may reach, as a scope: {@code null} for an admin
      * (the whole organization), the caller's manager id for a responsabile.
      * A responsabile without a manager profile gets a scope no contract has.

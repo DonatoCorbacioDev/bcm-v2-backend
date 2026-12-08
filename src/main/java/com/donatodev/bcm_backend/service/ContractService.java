@@ -387,12 +387,17 @@ public class ContractService {
      * invoices and SEPA files with it (ON DELETE CASCADE), never the files on
      * disk: their paths are recorded first, in this transaction, and removed
      * after the commit or on a later night (StoredFileDeletions).
+     * <p>
+     * The contract is locked first, the lock a new file takes too
+     * (ContractAccessGuard.lockForNewFile), and the list is read after it, at
+     * READ_COMMITTED: a file uploaded at the same moment is either on the list
+     * or refused, never left on disk (Codex review 6).
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteContract(UUID id) {
-        Contracts contract = findContractInScope(id)
+        UUID orgId = TenantContext.require();
+        Contracts contract = contractsRepository.findByIdForUpdate(id, orgId)
                 .orElseThrow(() -> new ContractNotFoundException(MSG_CONTRACT_NOT_FOUND_PREFIX + id));
-        UUID orgId = contract.getOrganization().getId();
         Stream.of(documentRepository.findStoragePathsByOrgIdAndContractId(orgId, id),
                         invoiceRepository.findStoragePathsByOrgIdAndContractId(orgId, id),
                         sepaBatchRepository.findStoragePathsByOrgIdAndContractId(orgId, id))

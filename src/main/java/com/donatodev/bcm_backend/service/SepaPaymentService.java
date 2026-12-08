@@ -152,6 +152,7 @@ public class SepaPaymentService {
         byte[] xmlBytes = buildXml(organization, invoices, currency, executionDate, messageId, totalAmount);
 
         UUID orgId = TenantContext.require();
+        contractAccessGuard.lockForNewFile(contractId);
         String storagePath = localStorageService.storeSepaPayment(orgId, contractId, xmlBytes);
         String fileName = fileNameFor(contract, executionDate);
 

@@ -956,14 +956,17 @@ class ContractServiceTest {
         @DisplayName("Delete contract records its documents', invoices' and SEPA files for deletion, then deletes it")
         void shouldDeleteContract() {
             Contracts contract = Contracts.builder().id(uid(1)).organization(Organization.builder().id(TENANT).build()).build();
-            when(contractsRepository.findByIdAndOrganization_Id(uid(1), TENANT)).thenReturn(Optional.of(contract));
+            when(contractsRepository.findByIdForUpdate(uid(1), TENANT)).thenReturn(Optional.of(contract));
             when(documentRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("contracts/a.pdf", "contracts/b.pdf"));
             when(invoiceRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("invoices/c.xml"));
             when(sepaBatchRepository.findStoragePathsByOrgIdAndContractId(TENANT, uid(1))).thenReturn(List.of("sepa/d.xml"));
 
             contractService.deleteContract(uid(1));
 
-            org.mockito.InOrder order = org.mockito.Mockito.inOrder(fileDeletions, contractsRepository);
+            // Locked first, then its files listed: an upload can't slip in between.
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(contractsRepository, documentRepository, fileDeletions);
+            order.verify(contractsRepository).findByIdForUpdate(uid(1), TENANT);
+            order.verify(documentRepository).findStoragePathsByOrgIdAndContractId(TENANT, uid(1));
             for (String path : List.of("contracts/a.pdf", "contracts/b.pdf", "invoices/c.xml", "sepa/d.xml")) {
                 order.verify(fileDeletions).deleteAfterCommit(path);
             }
@@ -978,7 +981,7 @@ class ContractServiceTest {
         @Order(30)
         @DisplayName("Delete contract throws when contract not found")
         void shouldThrowWhenDeletingMissingContract() {
-            when(contractsRepository.findByIdAndOrganization_Id(uid(1), TENANT)).thenReturn(Optional.empty());
+            when(contractsRepository.findByIdForUpdate(uid(1), TENANT)).thenReturn(Optional.empty());
 
             UUID id1 = uid(1);
             assertThrows(ContractNotFoundException.class, () -> contractService.deleteContract(id1));
