@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -18,6 +19,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
@@ -181,8 +183,8 @@ class ContractDeletionRaceIT extends AbstractMySQLIntegrationTest {
         Future<Integer> upload = upload();
         assertThat(writing.await(20, TimeUnit.SECONDS)).isTrue(); // the upload holds the lock
         Future<Integer> deletion = deleteTheContract();
-        Thread.sleep(1_000);
-        assertThat(deletion.isDone()).as("the deletion waits for the upload's lock").isFalse();
+        // Still not finished a full second later: it is waiting for the upload's lock.
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !deletion.isDone());
         go.countDown();
 
         assertThat(upload.get(30, TimeUnit.SECONDS)).isEqualTo(201);
@@ -215,8 +217,8 @@ class ContractDeletionRaceIT extends AbstractMySQLIntegrationTest {
         Future<Integer> deletion = deleteTheContract();
         assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue(); // the deletion holds the lock
         Future<Integer> upload = upload();
-        Thread.sleep(1_000);
-        assertThat(upload.isDone()).as("the upload waits for the deletion's lock").isFalse();
+        // Still not finished a full second later: it is waiting for the deletion's lock.
+        await().during(Duration.ofSeconds(1)).atMost(Duration.ofSeconds(5)).until(() -> !upload.isDone());
         go.countDown();
 
         assertThat(deletion.get(30, TimeUnit.SECONDS)).isEqualTo(204);
