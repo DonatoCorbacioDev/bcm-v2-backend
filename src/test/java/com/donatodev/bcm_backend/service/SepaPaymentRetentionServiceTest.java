@@ -29,7 +29,7 @@ import com.donatodev.bcm_backend.repository.SepaPaymentBatchRepository;
 class SepaPaymentRetentionServiceTest {
 
     @Mock private SepaPaymentBatchRepository batchRepository;
-    @Mock private LocalStorageService localStorageService;
+    @Mock private StoredFileDeletions fileDeletions;
 
     @InjectMocks private SepaPaymentRetentionService sepaPaymentRetentionService;
 
@@ -38,7 +38,7 @@ class SepaPaymentRetentionServiceTest {
     class VerifySepaPaymentRetentionService {
 
         @Test
-        @DisplayName("Deletes each expired batch's file and then the batch rows, using the configured retention window")
+        @DisplayName("Records each expired batch's file for deletion and deletes the batch rows, using the configured retention window")
         void shouldPurgeBatchesOlderThanRetentionWindow() {
             ReflectionTestUtils.setField(sepaPaymentRetentionService, "retentionDays", 730);
             SepaPaymentBatch batch1 = SepaPaymentBatch.builder().id(uid(1)).storagePath("sepa/5/1/a.xml").build();
@@ -47,8 +47,8 @@ class SepaPaymentRetentionServiceTest {
 
             sepaPaymentRetentionService.purgeExpiredSepaPayments();
 
-            verify(localStorageService).deleteDocument("sepa/5/1/a.xml");
-            verify(localStorageService).deleteDocument("sepa/5/2/b.xml");
+            verify(fileDeletions).deleteAfterCommit("sepa/5/1/a.xml");
+            verify(fileDeletions).deleteAfterCommit("sepa/5/2/b.xml");
             verify(batchRepository).deleteAll(List.of(batch1, batch2));
 
             ArgumentCaptor<Instant> cutoffCaptor = ArgumentCaptor.forClass(Instant.class);
@@ -66,7 +66,7 @@ class SepaPaymentRetentionServiceTest {
 
             sepaPaymentRetentionService.purgeExpiredSepaPayments();
 
-            verify(localStorageService, never()).deleteDocument(any());
+            verify(fileDeletions, never()).deleteAfterCommit(any());
             verify(batchRepository).deleteAll(List.of());
         }
 

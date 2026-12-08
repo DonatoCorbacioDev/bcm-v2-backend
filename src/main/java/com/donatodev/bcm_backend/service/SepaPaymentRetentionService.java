@@ -31,15 +31,15 @@ public class SepaPaymentRetentionService {
     private static final Logger logger = LoggerFactory.getLogger(SepaPaymentRetentionService.class);
 
     private final SepaPaymentBatchRepository batchRepository;
-    private final LocalStorageService localStorageService;
+    private final StoredFileDeletions fileDeletions;
 
     @Value("${app.sepa-payment-retention-days:730}")
     private int retentionDays;
 
     public SepaPaymentRetentionService(SepaPaymentBatchRepository batchRepository,
-                                        LocalStorageService localStorageService) {
+                                        StoredFileDeletions fileDeletions) {
         this.batchRepository = batchRepository;
-        this.localStorageService = localStorageService;
+        this.fileDeletions = fileDeletions;
     }
 
     /**
@@ -54,8 +54,10 @@ public class SepaPaymentRetentionService {
     public void purgeExpiredSepaPayments() {
         Instant cutoff = Instant.now().minus(retentionDays, ChronoUnit.DAYS);
         List<SepaPaymentBatch> expired = batchRepository.findByCreatedAtBefore(cutoff);
+        // Recorded with the rows, removed after the commit: a file that can't
+        // be removed no longer rolls back the purge of all the others.
         for (SepaPaymentBatch batch : expired) {
-            localStorageService.deleteDocument(batch.getStoragePath());
+            fileDeletions.deleteAfterCommit(batch.getStoragePath());
         }
         batchRepository.deleteAll(expired);
         logger.info("SEPA payment retention purge completed. {} batches older than {} days deleted.",

@@ -40,7 +40,6 @@ import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.util.IbanValidator;
 import com.donatodev.bcm_backend.util.SafeFileName;
-import com.donatodev.bcm_backend.util.AfterTransaction;
 
 @Service
 public class ElectronicInvoiceService {
@@ -57,6 +56,7 @@ public class ElectronicInvoiceService {
     private final ElectronicInvoiceRepository invoiceRepository;
     private final ContractAccessGuard contractAccessGuard;
     private final LocalStorageService localStorageService;
+    private final StoredFileDeletions fileDeletions;
     private final FatturaPaXmlParserService fatturaPaXmlParserService;
     private final InvoiceMatchingService invoiceMatchingService;
     private final UploadChecks uploadChecks;
@@ -67,6 +67,7 @@ public class ElectronicInvoiceService {
     public ElectronicInvoiceService(ElectronicInvoiceRepository invoiceRepository,
                                      ContractAccessGuard contractAccessGuard,
                                      LocalStorageService localStorageService,
+                                     StoredFileDeletions fileDeletions,
                                      FatturaPaXmlParserService fatturaPaXmlParserService,
                                      InvoiceMatchingService invoiceMatchingService,
                                      UploadChecks uploadChecks,
@@ -79,6 +80,7 @@ public class ElectronicInvoiceService {
         this.invoiceRepository = invoiceRepository;
         this.contractAccessGuard = contractAccessGuard;
         this.localStorageService = localStorageService;
+        this.fileDeletions = fileDeletions;
         this.fatturaPaXmlParserService = fatturaPaXmlParserService;
         this.invoiceMatchingService = invoiceMatchingService;
         this.uploadChecks = uploadChecks;
@@ -122,7 +124,7 @@ public class ElectronicInvoiceService {
         storageQuota.requireRoom(orgId, bytes.length);
         String storagePath = localStorageService.storeInvoice(orgId, contractId, bytes);
         // No row will point at the file if the transaction rolls back.
-        AfterTransaction.onRollback(() -> localStorageService.deleteQuietly(storagePath));
+        fileDeletions.deleteOnRollback(storagePath);
 
         ElectronicInvoice invoice = ElectronicInvoice.builder()
                 .contract(contract)
@@ -214,7 +216,7 @@ public class ElectronicInvoiceService {
         // The row first, the file once that is committed (see ContractDocumentService).
         String storagePath = invoice.getStoragePath();
         invoiceRepository.delete(invoice);
-        AfterTransaction.afterCommit(() -> localStorageService.deleteQuietly(storagePath));
+        fileDeletions.deleteAfterCommit(storagePath);
     }
 
     @Transactional

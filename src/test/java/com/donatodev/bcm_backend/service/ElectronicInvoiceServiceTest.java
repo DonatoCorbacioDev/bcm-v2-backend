@@ -70,7 +70,7 @@ class ElectronicInvoiceServiceTest {
     void setup() {
         TenantContext.set(TENANT);
         electronicInvoiceService = new ElectronicInvoiceService(
-                invoiceRepository, contractAccessGuard, localStorageService, fatturaPaXmlParserService,
+                invoiceRepository, contractAccessGuard, localStorageService, fileDeletions, fatturaPaXmlParserService,
                 invoiceMatchingService, com.donatodev.bcm_backend.support.TestUploads.checks(), storageQuota,
                 new IbanCheck(invoiceRepository), counterpartiesRepository);
         ReflectionTestUtils.setField(electronicInvoiceService, "backendBaseUrl", BACKEND_URL);
@@ -89,6 +89,7 @@ class ElectronicInvoiceServiceTest {
     @Mock private ElectronicInvoiceRepository invoiceRepository;
     @Mock private ContractAccessGuard contractAccessGuard;
     @Mock private LocalStorageService localStorageService;
+    @Mock private StoredFileDeletions fileDeletions;
     @Mock private FatturaPaXmlParserService fatturaPaXmlParserService;
     @Mock private InvoiceMatchingService invoiceMatchingService;
     @Mock private StorageQuotaService storageQuota;
@@ -499,10 +500,10 @@ class ElectronicInvoiceServiceTest {
 
             electronicInvoiceService.deleteInvoice(CONTRACT_ID, INVOICE_ID);
 
-            // The row first, then the file (at once here: no transaction in a unit test).
-            org.mockito.InOrder order = org.mockito.Mockito.inOrder(invoiceRepository, localStorageService);
+            // The row, then its file recorded for deletion after the commit (StoredFileDeletions).
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(invoiceRepository, fileDeletions);
             order.verify(invoiceRepository).delete(invoice);
-            order.verify(localStorageService).deleteQuietly(invoice.getStoragePath());
+            order.verify(fileDeletions).deleteAfterCommit(invoice.getStoragePath());
         }
 
         @Test

@@ -36,7 +36,6 @@ import com.donatodev.bcm_backend.security.CostlyOperation;
 import com.donatodev.bcm_backend.security.CostlyOperationLimiter;
 import com.donatodev.bcm_backend.upload.UploadChecks;
 import com.donatodev.bcm_backend.util.SafeFileName;
-import com.donatodev.bcm_backend.util.AfterTransaction;
 import com.github.difflib.text.DiffRow;
 import com.github.difflib.text.DiffRowGenerator;
 
@@ -61,6 +60,7 @@ public class ContractDocumentService {
     private final ContractDocumentRepository documentRepository;
     private final ContractAccessGuard contractAccessGuard;
     private final LocalStorageService localStorageService;
+    private final StoredFileDeletions fileDeletions;
     private final PdfBoxService pdfBoxService;
     private final MlProxyService mlProxyService;
     private final SemanticSearchService semanticSearchService;
@@ -73,6 +73,7 @@ public class ContractDocumentService {
     public ContractDocumentService(ContractDocumentRepository documentRepository,
                                    ContractAccessGuard contractAccessGuard,
                                    LocalStorageService localStorageService,
+                                   StoredFileDeletions fileDeletions,
                                    PdfBoxService pdfBoxService,
                                    MlProxyService mlProxyService,
                                    SemanticSearchService semanticSearchService,
@@ -87,6 +88,7 @@ public class ContractDocumentService {
         this.documentRepository = documentRepository;
         this.contractAccessGuard = contractAccessGuard;
         this.localStorageService = localStorageService;
+        this.fileDeletions = fileDeletions;
         this.pdfBoxService = pdfBoxService;
         this.mlProxyService = mlProxyService;
         this.semanticSearchService = semanticSearchService;
@@ -284,7 +286,7 @@ public class ContractDocumentService {
         // first would lose it if the transaction then rolled back.
         String storagePath = doc.getStoragePath();
         documentRepository.delete(doc);
-        AfterTransaction.afterCommit(() -> localStorageService.deleteQuietly(storagePath));
+        fileDeletions.deleteAfterCommit(storagePath);
     }
 
     private ContractDocument saveNewVersion(Contracts contract, UUID orgId, byte[] bytes, String fileName,
@@ -293,7 +295,7 @@ public class ContractDocumentService {
         storageQuota.requireRoom(orgId, bytes.length);
         String storagePath = localStorageService.storeDocument(orgId, contract.getId(), bytes);
         // No row will point at the file if the transaction rolls back.
-        AfterTransaction.onRollback(() -> localStorageService.deleteQuietly(storagePath));
+        fileDeletions.deleteOnRollback(storagePath);
 
         ContractDocument doc = documentRepository.save(ContractDocument.builder()
                 .contract(contract)

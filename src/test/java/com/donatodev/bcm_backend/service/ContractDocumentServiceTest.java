@@ -74,6 +74,7 @@ class ContractDocumentServiceTest {
     @Mock private ContractDocumentRepository documentRepository;
     @Mock private ContractAccessGuard contractAccessGuard;
     @Mock private LocalStorageService localStorageService;
+    @Mock private StoredFileDeletions fileDeletions;
     @Mock private PdfBoxService pdfBoxService;
     @Mock private MlProxyService mlProxyService;
     @Mock private SemanticSearchService semanticSearchService;
@@ -511,10 +512,10 @@ class ContractDocumentServiceTest {
 
             contractDocumentService.deleteDocument(CONTRACT_ID, DOC_ID);
 
-            // The row first, then the file (at once here: no transaction in a unit test).
-            org.mockito.InOrder order = org.mockito.Mockito.inOrder(documentRepository, localStorageService);
+            // The row, then its file recorded for deletion after the commit (StoredFileDeletions).
+            org.mockito.InOrder order = org.mockito.Mockito.inOrder(documentRepository, fileDeletions);
             order.verify(documentRepository).delete(doc);
-            order.verify(localStorageService).deleteQuietly(doc.getStoragePath());
+            order.verify(fileDeletions).deleteAfterCommit(doc.getStoragePath());
         }
 
         @Test
