@@ -6,6 +6,7 @@
 package com.donatodev.bcm_backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 
@@ -13,7 +14,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,6 +175,26 @@ class StoredFileDeletionsTest {
         pending.deleteAll();
         deletions.retryPending();
         assertThat(pending.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("A full batch of files that keep failing doesn't hold up a newer one that can go")
+    void stuckFilesDontStarveTheRest() {
+        Instant longAgo = Instant.now().minusSeconds(86_400);
+        List<PendingFileDeletion> stuck = IntStream.range(0, StoredFileDeletions.BATCH)
+                .mapToObj(i -> PendingFileDeletion.builder().storagePath("contracts/stuck/" + i + ".pdf")
+                        .createdAt(longAgo).lastAttemptAt(longAgo).attempts(1).build())
+                .toList();
+        pending.saveAll(stuck);
+        doThrow(new UncheckedIOException("disk", new IOException("disk")))
+                .when(storage).deleteDocument(argThat(p -> p.startsWith("contracts/stuck/")));
+        pending.save(PendingFileDeletion.builder().storagePath(path).createdAt(Instant.now()).build());
+
+        deletions.retryPending();
+
+        assertThat(onDisk()).isFalse();
+        assertThat(pending.existsById(path)).isFalse();
+        assertThat(pending.count()).isEqualTo(StoredFileDeletions.BATCH);
     }
 
     @Test

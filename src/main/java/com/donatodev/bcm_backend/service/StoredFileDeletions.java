@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -35,6 +36,8 @@ import com.donatodev.bcm_backend.util.AfterTransaction;
 public class StoredFileDeletions {
 
     private static final Logger logger = LoggerFactory.getLogger(StoredFileDeletions.class);
+    /** Files tried a night. */
+    static final int BATCH = 500;
 
     private final PendingFileDeletionRepository repository;
     private final LocalStorageService storage;
@@ -70,7 +73,7 @@ public class StoredFileDeletions {
     /** Every night, after the SEPA retention purge (3:30): the files still recorded. */
     @Scheduled(cron = "0 45 3 * * *")
     public void retryPending() {
-        List<PendingFileDeletion> pending = repository.findTop500ByOrderByCreatedAtAsc();
+        List<PendingFileDeletion> pending = repository.findNextToTry(Limit.of(BATCH));
         int removed = 0;
         for (PendingFileDeletion deletion : pending) {
             if (deleteNow(deletion.getStoragePath())) {
