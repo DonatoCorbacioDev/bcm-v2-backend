@@ -244,6 +244,9 @@ class OrganizationPurgeServiceTest {
         row.put("admin_emails", "");
         when(jdbc.queryForList(contains("FROM organization_file_purges WHERE"), eq(ORG.toString()))).thenReturn(List.of(row));
         assertThat(service.removeFiles(ORG)).isTrue();
+
+        row.put("admin_emails", null);
+        assertThat(service.removeFiles(ORG)).isTrue();
         verify(emailService, never()).sendOrganizationDeleted(anyString(), anyString());
     }
 

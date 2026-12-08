@@ -1121,6 +1121,19 @@ class ElectronicInvoiceServiceTest {
             assertNull(noVat.getVatNumber());
             assertEquals("IT05391280772", withVat.getVatNumber());
         }
+
+        @Test
+        @DisplayName("not from an invoice without a supplier VAT number: there is nothing to take")
+        void notFromAnInvoiceWithoutVat() {
+            com.donatodev.bcm_backend.entity.Counterparty noVat = com.donatodev.bcm_backend.entity.Counterparty.builder()
+                    .id(uid(5)).name("Nuvola").build();
+
+            electronicInvoiceService.fillCounterpartyVat(noVat, invoiceFrom(null), TENANT);
+            electronicInvoiceService.fillCounterpartyVat(noVat, invoiceFrom("  "), TENANT);
+
+            assertNull(noVat.getVatNumber());
+            verify(counterpartiesRepository, never()).findAllByOrganizationId(any());
+        }
     }
 
     @org.junit.jupiter.api.Nested

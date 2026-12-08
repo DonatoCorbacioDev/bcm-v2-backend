@@ -7,6 +7,7 @@ package com.donatodev.bcm_backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,6 +56,7 @@ class StoredFileDeletionsTest {
 
     @AfterEach
     void cleanUp() {
+        reset(storage); // a simulated disk failure must not outlive its test
         pending.deleteAll();
         if (onDisk()) {
             storage.deleteDocument(path);
@@ -140,6 +142,35 @@ class StoredFileDeletionsTest {
         deletions.retryPending();
 
         assertThat(onDisk()).isFalse();
+        assertThat(pending.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("A file written for rows that rolled back is removed at once, and nothing is recorded")
+    void fileOfRolledBackRowsRemoved() {
+        transaction.executeWithoutResult(status -> {
+            deletions.deleteOnRollback(path);
+            status.setRollbackOnly();
+        });
+
+        assertThat(onDisk()).isFalse();
+        assertThat(pending.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("Still failing at night: the record stays, one attempt more; nothing pending, nothing done")
+    void stillFailingAtNight() {
+        doThrow(new UncheckedIOException("disk", new IOException("disk"))).when(storage).deleteDocument(path);
+        pending.save(PendingFileDeletion.builder().storagePath(path).createdAt(Instant.now()).build());
+
+        deletions.retryPending();
+        deletions.retryPending();
+
+        assertThat(onDisk()).isTrue();
+        assertThat(pending.findById(path)).get().extracting(PendingFileDeletion::getAttempts).isEqualTo(2);
+
+        pending.deleteAll();
+        deletions.retryPending();
         assertThat(pending.count()).isZero();
     }
 

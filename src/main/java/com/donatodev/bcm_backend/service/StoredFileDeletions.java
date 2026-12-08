@@ -62,7 +62,7 @@ public class StoredFileDeletions {
     public void deleteOnRollback(String storagePath) {
         AfterTransaction.onRollback(() -> {
             if (!removeFile(storagePath)) {
-                record(() -> recordFailure(storagePath));
+                inNewTransaction(() -> recordFailure(storagePath));
             }
         });
     }
@@ -85,10 +85,10 @@ public class StoredFileDeletions {
     /** Removes the file and its record; on failure the record stays, one attempt more. */
     boolean deleteNow(String storagePath) {
         if (removeFile(storagePath)) {
-            record(() -> repository.deleteById(storagePath));
+            inNewTransaction(() -> repository.deleteById(storagePath));
             return true;
         }
-        record(() -> recordFailure(storagePath));
+        inNewTransaction(() -> recordFailure(storagePath));
         return false;
     }
 
@@ -115,7 +115,7 @@ public class StoredFileDeletions {
      * after a rollback the request already failed. What isn't written here is
      * still recorded from the main transaction, or is logged.
      */
-    private void record(Runnable write) {
+    private void inNewTransaction(Runnable write) {
         try {
             newTransaction.executeWithoutResult(status -> write.run());
         } catch (RuntimeException e) {
