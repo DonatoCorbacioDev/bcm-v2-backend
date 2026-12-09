@@ -763,6 +763,20 @@ class UserServiceTest {
         }
 
         @Test
+        @DisplayName("Get current user profile: the demo's administrator, who only looks, is a demo account too")
+        void readOnlyDemoAdministratorIsADemoAccount() {
+            Users user = Users.builder().id(uid(1)).username("demo-admin").role(Roles.builder().role("ADMIN").build()).build();
+            SecurityContextHolder.getContext().setAuthentication(
+                    UsernamePasswordAuthenticationToken.authenticated("demo-admin", null, List.of()));
+            when(usersRepository.findByUsername("demo-admin")).thenReturn(Optional.of(user));
+            org.springframework.test.util.ReflectionTestUtils.setField(userService, "demoLockedUsername", "demo");
+            assertFalse(userService.getCurrentUserProfile().demoAccount(), "only the responsabile configured");
+
+            org.springframework.test.util.ReflectionTestUtils.setField(userService, "demoReadOnlyUsername", "demo-admin");
+            assertTrue(userService.getCurrentUserProfile().demoAccount());
+        }
+
+        @Test
         @DisplayName("Change own password: a wrong current password changes nothing")
         void shouldRefuseOwnPasswordChangeWithWrongCurrentOne() {
             Users user = Users.builder().id(uid(1)).username("marco").passwordHash("old-hash").build();

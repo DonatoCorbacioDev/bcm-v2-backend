@@ -77,10 +77,15 @@ public class UserService {
 	@Value("${app.frontend-base-url:http://localhost:3000}")
 	private String frontendBaseUrl;
 
-	// Same setting as PublicDemoGuard: tells the profile page to show the
-	// password and two-factor cards as disabled for the public demo login.
+	// Same settings as PublicDemoGuard: tell the profile page to show the
+	// password and two-factor cards as disabled for both public demo logins
+	// (the responsabile and the administrator who only looks), which the
+	// guard refuses anyway.
 	@Value("${bcm.demo.locked-username:}")
 	private String demoLockedUsername;
+
+	@Value("${bcm.demo.read-only-username:}")
+	private String demoReadOnlyUsername;
 
 	public UserService(
 			UsersRepository usersRepository,
@@ -327,6 +332,11 @@ public class UserService {
 		auditLogService.saveAboutUser("PASSWORD_RESET", user, "via emailed link");
 	}
 
+	/** Whether the username is the public demo login a setting names; a blank setting names nobody. */
+	private static boolean isDemoLogin(String setting, String username) {
+		return setting != null && !setting.isBlank() && setting.trim().equals(username);
+	}
+
 	/**
 	 * Retrieves the profile information of the currently authenticated user.
 	 *
@@ -350,8 +360,8 @@ public class UserService {
 				organization != null ? organization.getName() : null,
 				user.getManager() != null ? user.getManager().getFirstName() : null,
 				user.getManager() != null ? user.getManager().getLastName() : null,
-				demoLockedUsername != null && !demoLockedUsername.isBlank()
-						&& demoLockedUsername.trim().equals(user.getUsername())
+				isDemoLogin(demoLockedUsername, user.getUsername())
+						|| isDemoLogin(demoReadOnlyUsername, user.getUsername())
 		);
 	}
 
