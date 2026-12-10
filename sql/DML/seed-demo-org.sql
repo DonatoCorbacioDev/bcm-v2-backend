@@ -239,7 +239,7 @@ UPDATE counterparties SET city = 'Taranto',  province = 'TA', country = 'IT' WHE
 -- output (with its "Generato" badge) even without a live trigger.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id, financial_type_id, annual_value, billing_frequency)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Vertice Legal S.r.l.' AND organization_id = @org),
-       'NRT-104', 'WBS-LEG-001', 'Audit di Conformità',
+       'NRT-104', 'WBS-LEG-001', 'Audit di conformità',
        (SELECT id FROM business_areas WHERE name='Legale' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 8 MONTH), DATE_ADD(CURDATE(), INTERVAL 12 DAY), 'ACTIVE', @org,
        (SELECT id FROM financial_types WHERE name='Ricavi' AND organization_id = @org), 60000, 'QUARTERLY';
@@ -248,14 +248,14 @@ SELECT UUID(), (SELECT id FROM counterparties WHERE name='Vertice Legal S.r.l.' 
 -- end_date (4 months ago), none after — matches its status.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Fintera Consulting S.r.l.' AND organization_id = @org),
-       'NRT-102', 'WBS-FIN-001', 'Automazione Reporting Finanziario',
+       'NRT-102', 'WBS-FIN-001', 'Automazione reporting finanziario',
        (SELECT id FROM business_areas WHERE name='Finanza' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 16 MONTH), DATE_SUB(CURDATE(), INTERVAL 4 MONTH), 'EXPIRED', @org;
 
 -- 3) Cancelled.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Cyberdue Security S.r.l.' AND organization_id = @org),
-       'NRT-106', 'WBS-IT-002', 'Aggiornamento Sicurezza Informatica',
+       'NRT-106', 'WBS-IT-002', 'Aggiornamento sicurezza informatica',
        (SELECT id FROM business_areas WHERE name='Servizi IT' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 16 MONTH), DATE_SUB(CURDATE(), INTERVAL 10 MONTH), 'CANCELLED', @org;
 
@@ -263,7 +263,7 @@ SELECT UUID(), (SELECT id FROM counterparties WHERE name='Cyberdue Security S.r.
 -- more than one row during the demo.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Manifattura Orion S.p.A.' AND organization_id = @org),
-       'NRT-112', 'WBS-OPS-002', 'Trasformazione Digitale',
+       'NRT-112', 'WBS-OPS-002', 'Trasformazione digitale',
        (SELECT id FROM business_areas WHERE name='Operazioni' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 9 MONTH), DATE_ADD(CURDATE(), INTERVAL 25 DAY), 'ACTIVE', @org;
 
@@ -271,21 +271,21 @@ SELECT UUID(), (SELECT id FROM counterparties WHERE name='Manifattura Orion S.p.
 -- history for a chart with real shape on its detail page.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Solaris Informatica S.p.A.' AND organization_id = @org),
-       'NRT-101', 'WBS-IT-001', 'Migrazione Cloud Fase 1',
+       'NRT-101', 'WBS-IT-001', 'Migrazione cloud fase 1',
        (SELECT id FROM business_areas WHERE name='Servizi IT' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 30 MONTH), DATE_ADD(CURDATE(), INTERVAL 5 MONTH), 'ACTIVE', @org;
 
 -- 6) Active operations contract, 10 months of steady financial history.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Trasporti Meridiana S.r.l.' AND organization_id = @org),
-       'NRT-105', 'WBS-OPS-001', 'Ottimizzazione Supply Chain',
+       'NRT-105', 'WBS-OPS-001', 'Ottimizzazione supply chain',
        (SELECT id FROM business_areas WHERE name='Operazioni' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 10 MONTH), DATE_ADD(CURDATE(), INTERVAL 60 DAY), 'ACTIVE', @org;
 
 -- 7) Recently started, long horizon.
 INSERT INTO contracts (id, counterparty_id, contract_number, wbs_code, project_name, area_id, manager_id, start_date, end_date, status, organization_id)
 SELECT UUID(), (SELECT id FROM counterparties WHERE name='Nexora Technologies S.r.l.' AND organization_id = @org),
-       'NRT-121', 'WBS-IT-003', 'Sviluppo Piattaforma AI',
+       'NRT-121', 'WBS-IT-003', 'Sviluppo piattaforma AI',
        (SELECT id FROM business_areas WHERE name='Servizi IT' AND organization_id = @org),
        @demo_manager, DATE_SUB(CURDATE(), INTERVAL 1 MONTH), DATE_ADD(CURDATE(), INTERVAL 24 MONTH), 'ACTIVE', @org;
 
@@ -433,14 +433,14 @@ SET @vertice_start := (SELECT start_date FROM contracts WHERE contract_number = 
 SET @nuvola_contract := (SELECT id FROM contracts WHERE contract_number = 'NRT-117' AND organization_id = @org);
 SET @ferri_contract := (SELECT id FROM contracts WHERE contract_number = 'NRT-118' AND organization_id = @org);
 
--- Vertice Legal · Audit di Conformità — 3 quarterly rows generated from
+-- Vertice Legal · Audit di conformità — 3 quarterly rows generated from
 -- the contract's own financial terms (see comment on the INSERT above).
 INSERT INTO financial_values (id, month_value, year_value, financial_amount, financial_type_id, area_id, contract_id, organization_id, source) VALUES
 (UUID(), MONTH(@vertice_start), YEAR(@vertice_start), 15000, @ricavi, @area_legale, @vertice_contract, @org, 'GENERATED'),
 (UUID(), MONTH(DATE_ADD(@vertice_start, INTERVAL 3 MONTH)), YEAR(DATE_ADD(@vertice_start, INTERVAL 3 MONTH)), 15000, @ricavi, @area_legale, @vertice_contract, @org, 'GENERATED'),
 (UUID(), MONTH(DATE_ADD(@vertice_start, INTERVAL 6 MONTH)), YEAR(DATE_ADD(@vertice_start, INTERVAL 6 MONTH)), 15000, @ricavi, @area_legale, @vertice_contract, @org, 'GENERATED');
 
--- Solaris Informatica · Migrazione Cloud — 18 months, steady growth.
+-- Solaris Informatica · Migrazione cloud — 18 months, steady growth.
 INSERT INTO financial_values (id, month_value, year_value, financial_amount, financial_type_id, area_id, contract_id, organization_id) VALUES
 (UUID(), MONTH(DATE_SUB(CURDATE(), INTERVAL 17 MONTH)), YEAR(DATE_SUB(CURDATE(), INTERVAL 17 MONTH)), 8400, @ricavi, @area_it, @solaris_contract, @org),
 (UUID(), MONTH(DATE_SUB(CURDATE(), INTERVAL 16 MONTH)), YEAR(DATE_SUB(CURDATE(), INTERVAL 16 MONTH)), 8700, @ricavi, @area_it, @solaris_contract, @org),
