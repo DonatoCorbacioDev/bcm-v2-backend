@@ -114,11 +114,56 @@ class ContractTermsGuardsTest {
             assertThat(ContractTermsGuards.conflictingFields(
                     "Si rinnoverà tacitamente per successivi periodi di trentasei mesi ciascuno.")).isEmpty();
         }
+
+        @Test
+        @DisplayName("a heading with \"disdetta\" doesn't turn the renewal's length into a second notice")
+        void headingRunsIntoTheClause() {
+            // As a PDF's text joins them: the heading runs into the clause (live test, 09/12/2026).
+            assertThat(ContractTermsGuards.conflictingFields("3 - Rinnovo tacito e disdetta Alla scadenza il contratto "
+                    + "si rinnova tacitamente per periodi di 12 mesi, salvo disdetta inviata da una delle parti con un "
+                    + "preavviso di almeno 90 giorni.")).isEmpty();
+            assertThat(ContractTermsGuards.conflictingFields(
+                    "Salvo disdetta con preavviso di 30 giorni. Per il servizio B, disdetta con preavviso di 60 giorni."))
+                    .containsExactly(Field.NOTICE_DAYS);
+        }
     }
 
     @Nested
     @DisplayName("Agreement")
     class Agreement {
+
+        @Test
+        @DisplayName("the live test's contract: dates in words and a heading with \"disdetta\" no longer hide its terms")
+        void liveTestContract() {
+            // As the PDF's text reads (live test, 09/12/2026): rules and model agree on all five.
+            String text = """
+                    Art. 2 - Durata
+                    Il contratto decorre dal 1 febbraio 2026 e scade il 31 gennaio 2027.
+                    Art. 3 - Rinnovo tacito e disdetta
+                    Alla scadenza il contratto si rinnova tacitamente per periodi di 12 mesi, salvo disdetta inviata da
+                    una delle parti con un preavviso di almeno 90 giorni rispetto alla scadenza, a mezzo PEC o
+                    raccomandata con ricevuta di ritorno. La disdetta si considera efficace dalla data di ricezione.
+                    Art. 7 - Recesso
+                    Il Cliente può recedere in qualsiasi momento con un preavviso di 60 giorni, pagando le rate già maturate.""";
+            String dates = "Il contratto decorre dal 1 febbraio 2026 e scade il 31 gennaio 2027.";
+            String renewal = "si rinnova tacitamente per periodi di 12 mesi";
+            String notice = "con un preavviso di almeno 90 giorni rispetto alla scadenza";
+            Map<Field, ModelAnswer> model = Map.of(
+                    Field.AUTO_RENEW, found("true", null, renewal),
+                    Field.RENEWAL_MONTHS, found("12", "mesi", renewal),
+                    Field.NOTICE_DAYS, found("90", "giorni", notice),
+                    Field.START_DATE, found("2026-02-01", null, dates),
+                    Field.END_DATE, found("2027-01-31", null, dates));
+
+            List<Term> agreed = ContractTermsGuards.agreement(new ContractTermsExtractor().extract(text), model, text);
+
+            assertThat(agreed).extracting(Term::field, Term::value).contains(
+                    org.assertj.core.groups.Tuple.tuple(Field.AUTO_RENEW, "true"),
+                    org.assertj.core.groups.Tuple.tuple(Field.RENEWAL_MONTHS, "12"),
+                    org.assertj.core.groups.Tuple.tuple(Field.NOTICE_DAYS, "90"),
+                    org.assertj.core.groups.Tuple.tuple(Field.START_DATE, "2026-02-01"),
+                    org.assertj.core.groups.Tuple.tuple(Field.END_DATE, "2027-01-31"));
+        }
 
         @Test
         @DisplayName("keeps a rules' term only where the model's checked value is the same")
@@ -236,6 +281,22 @@ class ContractTermsGuardsTest {
             assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2027-12-31", null, "scade il 31/12/2026"), text))
                     .isNull();
             assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2026-11-30", null, "o il 30/12/2026"), text))
+                    .isNull();
+        }
+
+        @Test
+        @DisplayName("a date written in words, as Italian contracts do, is in its quote, but only as a whole date")
+        void dateInWords() {
+            String text = "Il contratto decorre dal 1° febbraio 2026 e scade il 31 gennaio 2027.";
+            String quote = "decorre dal 1° febbraio 2026 e scade il 31 gennaio 2027";
+            assertThat(ContractTermsGuards.checkedModelValue(Field.START_DATE, found("2026-02-01", null, quote), text))
+                    .isEqualTo("2026-02-01");
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2027-01-31", null, quote), text))
+                    .isEqualTo("2027-01-31");
+            // Parts taken from two dates are not a date the contract states.
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2027-02-01", null, quote), text))
+                    .isNull();
+            assertThat(ContractTermsGuards.checkedModelValue(Field.END_DATE, found("2027-01-30", null, quote), text))
                     .isNull();
         }
 

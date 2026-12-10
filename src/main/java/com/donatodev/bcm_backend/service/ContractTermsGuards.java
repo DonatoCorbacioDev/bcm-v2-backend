@@ -7,6 +7,7 @@ package com.donatodev.bcm_backend.service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -48,6 +49,8 @@ public final class ContractTermsGuards {
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern YEAR_WORD = Pattern.compile("\\bann", FLAGS);
+    private static final List<String> MONTHS = List.of("gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+            "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre");
 
     private static final Map<String, Integer> WORDS = Map.ofEntries(
             Map.entry("uno", 1), Map.entry("un", 1), Map.entry("una", 1), Map.entry("due", 2),
@@ -123,7 +126,15 @@ public final class ContractTermsGuards {
     public static Set<Field> conflictingFields(String text) {
         String flat = WHITESPACE.matcher(text == null ? "" : text).replaceAll(" ");
         Set<Field> out = EnumSet.noneOf(Field.class);
-        if (values(NOTICE, flat).size() > 1) {
+        // A number the renewal rule reads as the renewal's length is not a notice, even after a
+        // "disdetta": a heading such as "Rinnovo tacito e disdetta" runs into "si rinnova per
+        // periodi di 12 mesi" in a PDF's text (live test, 09/12/2026).
+        List<int[]> renewalLengths = new ArrayList<>();
+        Matcher period = PERIOD.matcher(flat);
+        while (period.find()) {
+            renewalLengths.add(new int[] {period.start(1), period.end(1)});
+        }
+        if (values(NOTICE, flat, renewalLengths).size() > 1) {
             out.add(Field.NOTICE_DAYS);
         }
         Set<String> periods = values(PERIOD, flat);
@@ -215,9 +226,17 @@ public final class ContractTermsGuards {
         }
         String month = parts[1];
         String day = parts[2];
-        return digits.contains(parts[0])
+        boolean inDigits = digits.contains(parts[0])
                 && (digits.contains(month) || digits.contains(stripZero(month)))
                 && (digits.contains(day) || digits.contains(stripZero(day)));
+        return inDigits || dateInWords(parts[0], month, day, quote);
+    }
+
+    /** The whole date written out, in this order, as Italian contracts do: "1 febbraio 2026", "1° febbraio 2026". */
+    private static boolean dateInWords(String year, String month, String day, String quote) {
+        String name = MONTHS.get(Integer.parseInt(month) - 1);
+        return Pattern.compile("\\b0?" + Integer.parseInt(day) + "\\s*[°º]?\\s+" + name + "\\s+" + year + "\\b", FLAGS)
+                .matcher(quote).find();
     }
 
     private static String stripZero(String s) {
@@ -239,9 +258,19 @@ public final class ContractTermsGuards {
     }
 
     private static Set<String> values(Pattern pattern, String text) {
+        return values(pattern, text, List.of());
+    }
+
+    /** The values a pattern finds, leaving out the numbers inside the given spans. */
+    private static Set<String> values(Pattern pattern, String text, List<int[]> skip) {
         Set<String> out = new HashSet<>();
         Matcher m = pattern.matcher(text);
         while (m.find()) {
+            int start = m.start(1);
+            int end = m.end(1);
+            if (skip.stream().anyMatch(span -> start < span[1] && span[0] < end)) {
+                continue;
+            }
             String unit = m.group(2).toLowerCase(Locale.ROOT);
             Matcher w = WORD_ONLY.matcher(IN_BRACKETS.matcher(m.group(1)).replaceAll(" "));
             while (w.find()) {
