@@ -1,10 +1,17 @@
 Business Contract Manager - Custom License
-Copyright (c) 2025 Donato Corbacio
+Copyright (c) 2025-2026 Donato Corbacio
+
+This is not open-source software. The source code is published so that
+the work can be seen and evaluated; all rights are reserved except the
+uses permitted below.
 
 PERMITTED USES:
 ✅ Viewing and studying the code for educational purposes
 ✅ Using as reference for learning software architecture
 ✅ Reviewing code quality for employment evaluation
+✅ Evaluating the code before hiring the author or commissioning work
+   from him, by prospective employers and clients and their technical
+   advisers
 ✅ Forking for personal, non-commercial experiments
 
 
