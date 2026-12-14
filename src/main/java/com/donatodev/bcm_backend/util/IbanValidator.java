@@ -32,7 +32,7 @@ public final class IbanValidator {
         }
 
         String rearranged = normalized.substring(4) + normalized.substring(0, 4);
-        StringBuilder numeric = new StringBuilder(rearranged.length() * 2);
+        StringBuilder numeric = new StringBuilder();
         for (char c : rearranged.toCharArray()) {
             if (Character.isDigit(c)) {
                 numeric.append(c);

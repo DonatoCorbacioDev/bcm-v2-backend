@@ -251,6 +251,23 @@ class InvoiceMatchingServiceTest {
         }
 
         @Test
+        @Order(105)
+        @DisplayName("two instalments with the same score → the first one listed is suggested")
+        void keepsTheFirstCandidateOnATie() {
+            Contracts contract = contract(counterparty());
+            ElectronicInvoice invoice = invoice(contract, "Vertice Legal S.r.l.", "IT12345678901",
+                    new BigDecimal("15000.00"), LocalDate.of(2026, Month.JANUARY, 10));
+            FinancialValues first = financialValue(uid(100), contract, 1, 2026, 15000.0);
+            FinancialValues second = financialValue(uid(101), contract, 1, 2026, 15000.0);
+            when(financialValuesRepository.findByContractId(CONTRACT_ID)).thenReturn(List.of(first, second));
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            assertEquals(InvoiceMatchStatus.SUGGESTED, invoice.getMatchStatus());
+            assertEquals(first, invoice.getMatchedFinancialValue());
+        }
+
+        @Test
         @Order(104)
         @DisplayName("a recompute that finds another supplier clears the earlier suggestion")
         void clearsAnEarlierSuggestionOnCounterpartyMismatch() {
