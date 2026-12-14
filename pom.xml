@@ -505,6 +505,45 @@
                 </configuration>
             </plugin>
 
+            <!-- Mutation testing (PIT): changes the code one small step at a time and
+                 checks that some unit test fails. Not bound to any phase, so `mvn test`,
+                 `mvn verify` and CI never run it; launch it by hand:
+                   mvn test-compile org.pitest:pitest-maven:mutationCoverage
+                 Report: target/pit-reports/index.html. Scope: the rules that move a
+                 customer's money or deadlines. -->
+            <plugin>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-maven</artifactId>
+                <version>1.30.2</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-junit5-plugin</artifactId>
+                        <version>1.2.3</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <targetClasses>
+                        <param>com.donatodev.bcm_backend.entity.Contracts</param>
+                        <param>com.donatodev.bcm_backend.service.IbanCheck</param>
+                        <param>com.donatodev.bcm_backend.util.IbanValidator</param>
+                        <param>com.donatodev.bcm_backend.service.InvoiceMatchingService</param>
+                    </targetClasses>
+                    <targetTests>
+                        <param>com.donatodev.bcm_backend.*Test</param>
+                    </targetTests>
+                    <excludedTestClasses>
+                        <param>com.donatodev.bcm_backend.**.*IT</param>
+                    </excludedTestClasses>
+                    <threads>4</threads>
+                    <timestampedReports>false</timestampedReports>
+                    <outputFormats>
+                        <param>HTML</param>
+                        <param>XML</param>
+                    </outputFormats>
+                </configuration>
+            </plugin>
+
             <!-- Integration tests (*IT.java): real MySQL via Testcontainers, run
                  separately from the fast H2-backed unit suite. `mvn test` never
                  touches these; `mvn verify` (or `mvn failsafe:integration-test`)

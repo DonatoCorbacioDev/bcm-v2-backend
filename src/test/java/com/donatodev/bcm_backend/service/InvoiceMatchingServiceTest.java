@@ -3,6 +3,7 @@ package com.donatodev.bcm_backend.service;
 import static com.donatodev.bcm_backend.support.TestIds.uid;
 import java.util.UUID;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.List;
@@ -121,6 +122,8 @@ class InvoiceMatchingServiceTest {
                         null, "VERTICE LEGAL SRL", null),
                 Arguments.of("only the invoice carries a VAT number",
                         null, "Vertice Legal S.r.l.", "IT12345678901"),
+                Arguments.of("only the counterparty carries a VAT number: falls back to the name",
+                        "IT12345678901", "Vertice Legal S.r.l.", null),
                 Arguments.of("a blank invoice VAT is treated as missing",
                         null, "Vertice Legal S.r.l.", "   "),
                 Arguments.of("a VAT number without a 2-letter country prefix is compared unchanged",
@@ -206,6 +209,62 @@ class InvoiceMatchingServiceTest {
             invoiceMatchingService.computeSuggestion(invoice);
 
             assertEquals(InvoiceMatchStatus.UNMATCHED, invoice.getMatchStatus());
+            assertNull(invoice.getMatchedFinancialValue());
+            assertNull(invoice.getMatchConfidence());
+        }
+
+        @Test
+        @Order(102)
+        @DisplayName("amount 10% off in the same month → SUGGESTED with confidence 0.94 (0.6 × 0.9 + 0.4)")
+        void scoresAPartialAmountMatchProportionally() {
+            Contracts contract = contract(counterparty());
+            ElectronicInvoice invoice = invoice(contract, "Vertice Legal S.r.l.", "IT12345678901",
+                    new BigDecimal("13500.00"), LocalDate.of(2026, Month.JANUARY, 10));
+            FinancialValues candidate = financialValue(uid(100), contract, 1, 2026, 15000.0);
+            when(financialValuesRepository.findByContractId(CONTRACT_ID)).thenReturn(List.of(candidate));
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            assertEquals(InvoiceMatchStatus.SUGGESTED, invoice.getMatchStatus());
+            assertEquals(0.94, invoice.getMatchConfidence(), 0.0001);
+        }
+
+        @Test
+        @Order(103)
+        @DisplayName("a recompute that falls below the threshold clears the earlier suggestion")
+        void clearsAnEarlierSuggestionWhenTheScoreDrops() {
+            Contracts contract = contract(counterparty());
+            FinancialValues earlier = financialValue(uid(101), contract, 7, 2026, 500.0);
+            ElectronicInvoice invoice = invoice(contract, "Vertice Legal S.r.l.", "IT12345678901",
+                    new BigDecimal("500.00"), LocalDate.of(2026, Month.JULY, 5));
+            invoice.setMatchStatus(InvoiceMatchStatus.SUGGESTED);
+            invoice.setMatchedFinancialValue(earlier);
+            invoice.setMatchConfidence(0.9);
+            FinancialValues candidate = financialValue(uid(100), contract, 1, 2026, 15000.0);
+            when(financialValuesRepository.findByContractId(CONTRACT_ID)).thenReturn(List.of(candidate));
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            assertEquals(InvoiceMatchStatus.UNMATCHED, invoice.getMatchStatus());
+            assertNull(invoice.getMatchedFinancialValue());
+            assertNull(invoice.getMatchConfidence());
+        }
+
+        @Test
+        @Order(104)
+        @DisplayName("a recompute that finds another supplier clears the earlier suggestion")
+        void clearsAnEarlierSuggestionOnCounterpartyMismatch() {
+            Contracts contract = contract(counterparty());
+            FinancialValues earlier = financialValue(uid(100), contract, 1, 2026, 15000.0);
+            ElectronicInvoice invoice = invoice(contract, "Totalmente Diversa S.p.A.", "IT99999999999",
+                    new BigDecimal("15000.00"), LocalDate.of(2026, Month.JANUARY, 10));
+            invoice.setMatchStatus(InvoiceMatchStatus.SUGGESTED);
+            invoice.setMatchedFinancialValue(earlier);
+            invoice.setMatchConfidence(1.0);
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            assertEquals(InvoiceMatchStatus.COUNTERPARTY_MISMATCH, invoice.getMatchStatus());
             assertNull(invoice.getMatchedFinancialValue());
             assertNull(invoice.getMatchConfidence());
         }
@@ -545,6 +604,8 @@ class InvoiceMatchingServiceTest {
             ElectronicInvoice result = invoiceMatchingService.confirmMatch(invoice, uid(101), "admin");
 
             assertEquals(override, result.getMatchedFinancialValue());
+            // No score was ever computed for this row: a person chose it, so it counts as certain.
+            assertEquals(1.0, result.getMatchConfidence(), 0.0001);
         }
 
         @Test
@@ -685,6 +746,8 @@ class InvoiceMatchingServiceTest {
             invoice.setMatchStatus(InvoiceMatchStatus.SUGGESTED);
             invoice.setMatchedFinancialValue(candidate);
             invoice.setMatchConfidence(0.9);
+            invoice.setMatchedAt(Instant.parse("2026-01-12T09:00:00Z"));
+            invoice.setMatchedByUser(new Users());
 
             when(invoiceRepository.save(any(ElectronicInvoice.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -693,6 +756,8 @@ class InvoiceMatchingServiceTest {
             assertEquals(InvoiceMatchStatus.REJECTED, result.getMatchStatus());
             assertNull(result.getMatchedFinancialValue());
             assertNull(result.getMatchConfidence());
+            assertNull(result.getMatchedAt());
+            assertNull(result.getMatchedByUser());
         }
     }
 

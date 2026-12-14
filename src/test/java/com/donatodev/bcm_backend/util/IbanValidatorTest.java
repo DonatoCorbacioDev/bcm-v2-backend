@@ -70,6 +70,18 @@ class IbanValidatorTest {
     }
 
     @Test
+    @DisplayName("mask: 6 characters are still too short: showing country and last 4 would reveal all of them")
+    void shouldMaskSixCharactersAsAsterisks() {
+        assertEquals("***", IbanValidator.mask("IT6012"));
+    }
+
+    @Test
+    @DisplayName("mask: 7 characters are the first length partially revealed")
+    void shouldPartiallyMaskSevenCharacters() {
+        assertEquals("IT...0123", IbanValidator.mask("IT60123"));
+    }
+
+    @Test
     @DisplayName("mask: reveals only the country code and last 4 characters of a real IBAN")
     void shouldMaskRealIban() {
         assertEquals("IT...3456", IbanValidator.mask("IT60X0542811101000000123456"));
