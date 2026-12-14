@@ -27,6 +27,10 @@ mvn clean test jacoco:report
 # Run integration tests too (*IT.java: real MySQL via Testcontainers, needs Docker running)
 mvn verify
 
+# Mutation testing (PIT), by hand: not bound to any phase, so `mvn test`/`verify` never run it.
+# Targets and settings in pom.xml (pitest-maven); report in target/pit-reports/
+mvn test-compile org.pitest:pitest-maven:mutationCoverage
+
 # Static analysis
 mvn spotbugs:check
 

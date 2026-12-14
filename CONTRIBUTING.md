@@ -570,7 +570,18 @@ mvn test -Dtest=ContractServiceTest#shouldReturnContractWhenValidIdProvided
 # With coverage report
 mvn clean test jacoco:report
 open target/site/jacoco/index.html
+
+# Mutation testing (PIT) on the classes listed in pom.xml
+mvn test-compile org.pitest:pitest-maven:mutationCoverage
+open target/pit-reports/index.html
 ```
+
+Coverage says a line ran; mutation testing says a test would notice if it were wrong.
+PIT changes the code (a `<` into `<=`, a `+` into `-`, a returned value into `null`)
+and runs the tests again: a change no test notices is a gap. When you change one of the
+classes listed under `pitest-maven` in `pom.xml`, run it and keep every mutant killed;
+a mutant that cannot change the result (an equivalent one) is better removed by
+simplifying the code than left as an exception.
 
 ### Integration Tests
 

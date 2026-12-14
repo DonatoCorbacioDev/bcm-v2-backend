@@ -143,10 +143,11 @@ Java 21 · Spring Boot 4.1 · Spring Security (JWT, TOTP two-factor) · JPA/Hibe
 | **Unit and web tests** | 3,000+ (`mvn test`) |
 | **Integration tests** | 190 in 25 classes on a real MySQL with Testcontainers, every migration included (`mvn verify`) |
 | **Coverage gate** | JaCoCo minimum enforced on every build |
+| **Mutation testing** | PIT on the code where a quiet mistake costs money: IBAN check and masking, invoice-to-contract matching, notice deadlines (`Contracts`). 129/129 mutants killed; run by hand, not on every build (`mvn test-compile org.pitest:pitest-maven:mutationCoverage`, report in `target/pit-reports/`) |
 | **Static analysis** | SpotBugs + FindSecBugs at zero findings; every exclusion is written down with its reason in [`spotbugs-exclude.xml`](./spotbugs-exclude.xml) |
 | **CI** | Build, tests, SonarCloud and secret scanning on every push |
 
-Numbers change with every commit: the commands are the source of truth. High coverage shows the tests run the code, not that every assertion is meaningful.
+Numbers change with every commit: the commands are the source of truth. High coverage shows the tests run the code, not that every assertion is meaningful: that is what the mutation run checks, on the parts listed above.
 
 **Where to look first:**
 
