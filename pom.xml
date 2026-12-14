@@ -56,7 +56,7 @@
         <poi.version>5.5.1</poi.version>
         <openpdf.version>3.0.5</openpdf.version>
         <!-- Spring AI 2.x is the line for Spring Boot 4 (1.1.x was for Spring Boot 3). -->
-        <spring-ai.version>2.0.0</spring-ai.version>
+        <spring-ai.version>2.1.0</spring-ai.version>
 		
         <!-- Plugin Versions -->
         <jacoco.version>0.8.15</jacoco.version>
