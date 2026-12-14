@@ -1,6 +1,8 @@
 # Multi-stage build for Spring Boot application
 # Stage 1: Build with Maven
-FROM maven:3.9.16-eclipse-temurin-26-alpine AS builder
+# Java 25 LTS, as in the runtime image: a non-LTS release (26) stops getting fixes
+# after six months. CI fails on a non-LTS tag (ci.yml, "Only LTS Java").
+FROM maven:3.9.16-eclipse-temurin-25-alpine AS builder
 
 WORKDIR /app
 

@@ -48,20 +48,14 @@
 		
         <!-- Dependency Versions -->
         <jjwt.version>0.13.0</jjwt.version>
-        <!-- Do not bump past 2.x: 3.0.3 targets Spring Boot 4's reorganized
-             autoconfigure packages (org.springframework.boot.webmvc.autoconfigure.*)
-             and collides with this project's Spring Boot 3.5.10 on a duplicate
-             'conventionErrorViewResolver' bean — confirmed by actually trying
-             it (BeanDefinitionOverrideException, ~350 test failures), not
-             inferred from the changelog. Same constraint as spring-ai.version
-             below. -->
+        <!-- springdoc 3.x is the line for Spring Boot 4 (its reorganized
+             autoconfigure packages); 2.x was for Spring Boot 3. -->
         <springdoc.version>3.2.0</springdoc.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>
         <mapstruct.version>1.6.3</mapstruct.version>
         <poi.version>5.5.1</poi.version>
         <openpdf.version>3.0.5</openpdf.version>
-        <!-- 1.1.x is the last line compatible with Spring Boot 3.x — Spring AI
-             2.0 requires Spring Boot 4. -->
+        <!-- Spring AI 2.x is the line for Spring Boot 4 (1.1.x was for Spring Boot 3). -->
         <spring-ai.version>2.0.0</spring-ai.version>
 		
         <!-- Plugin Versions -->
