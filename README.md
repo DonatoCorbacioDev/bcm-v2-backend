@@ -13,7 +13,7 @@
 **Live demo:** [bcm.donatocorbacio.dev](https://bcm.donatocorbacio.dev) — click **Prova la demo**, no sign-up (or log in with `demo` / `BcmDemo#2026`).
 The demo company, *Nortiva Solutions S.r.l.*, holds invented data only and is rebuilt every night: click around freely. From the demo banner you can also look at it as the administrator, read-only.
 
-**Author:** Donato Corbacio · donatocorbacio92@gmail.com · [LinkedIn](https://www.linkedin.com/in/donato-corbacio/)
+**Author:** Donato Corbacio · dc@donatocorbacio.dev · [LinkedIn](https://www.linkedin.com/in/donato-corbacio/)
 
 ![BCM home page: what needs attention in the next 30 days](https://github.com/DonatoCorbacioDev/bcm-v2-frontend/raw/main/docs/screenshots/home.png)
 
@@ -213,6 +213,6 @@ Checked against **OWASP ASVS 5.0 level 2** and the **OWASP API Security Top 10**
 ---
 
 **Donato Corbacio** — full-stack developer (Java, Spring Boot, Next.js, Python), freelance as DonatoLayer, based in Puglia, Italy.
-📧 donatocorbacio92@gmail.com · 💼 [LinkedIn](https://www.linkedin.com/in/donato-corbacio/) · 🐱 [GitHub](https://github.com/DonatoCorbacioDev)
+📧 dc@donatocorbacio.dev · 💼 [LinkedIn](https://www.linkedin.com/in/donato-corbacio/) · 🐱 [GitHub](https://github.com/DonatoCorbacioDev)
 
 The author retains all commercial rights — see [LICENSE](./LICENSE).

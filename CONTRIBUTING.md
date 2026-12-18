@@ -621,7 +621,7 @@ class ContractControllerIntegrationTest {
 
 ### Need Help?
 
-- 📧 **Email:** donatocorbacio92@gmail.com
+- 📧 **Email:** dc@donatocorbacio.dev
 - 💼 **LinkedIn:** [Donato Corbacio](https://www.linkedin.com/in/donato-corbacio/)
 - 🐛 **Issues:** [GitHub Issues](https://github.com/DonatoCorbacioDev/bcm-v2-backend/issues)
 

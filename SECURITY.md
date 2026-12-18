@@ -17,7 +17,7 @@ We take security vulnerabilities seriously. If you discover a security issue in 
 
 ### How to Report
 
-**📧 Email:** donatocorbacio92@gmail.com
+**📧 Email:** dc@donatocorbacio.dev
 
 **Subject:** `[SECURITY] BCM Backend - [Brief Description]`
 
@@ -255,7 +255,7 @@ Before deploying to production:
 
 ## 📞 Contact
 
-**Security Contact:** donatocorbacio92@gmail.com  
+**Security Contact:** dc@donatocorbacio.dev  
 **Project Maintainer:** Donato Corbacio  
 **GitHub:** [@DonatoCorbacioDev](https://github.com/DonatoCorbacioDev)
 
