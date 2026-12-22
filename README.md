@@ -212,7 +212,7 @@ Checked against **OWASP ASVS 5.0 level 2** and the **OWASP API Security Top 10**
 
 ---
 
-**Donato Corbacio** — full-stack developer (Java, Spring Boot, Next.js, Python), freelance as DonatoLayer, based in Puglia, Italy.
+**Donato Corbacio** — Software Developer (Java, Python & Applied AI), based in Monopoli, Italy. Portfolio: https://donatocorbacio.dev
 📧 dc@donatocorbacio.dev · 💼 [LinkedIn](https://www.linkedin.com/in/donato-corbacio/) · 🐱 [GitHub](https://github.com/DonatoCorbacioDev)
 
 The author retains all commercial rights — see [LICENSE](./LICENSE).
