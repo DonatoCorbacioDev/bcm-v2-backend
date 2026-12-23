@@ -2,7 +2,7 @@
 # Stage 1: Build with Maven
 # Java 25 LTS, as in the runtime image: a non-LTS release (26) stops getting fixes
 # after six months. CI fails on a non-LTS tag (ci.yml, "Only LTS Java").
-FROM maven:3.9.16-eclipse-temurin-25-alpine AS builder
+FROM maven:3.10.2-eclipse-temurin-27-alpine AS builder
 
 WORKDIR /app
 
