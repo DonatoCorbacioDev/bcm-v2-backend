@@ -80,7 +80,7 @@ class TenantScopeGuardTest {
             Map.entry("ContractsRepository.sumActiveAnnualValueByCounterpartyIdAndManagerId", VIA_COUNTERPARTY),
             Map.entry("FinancialValuesRepository.sumCostByCounterpartyAndManagerUpToMonth", VIA_COUNTERPARTY),
             Map.entry("FinancialValuesRepository.sumCostByManagerUpToMonth", VIA_MANAGER),
-            Map.entry("ContractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull", NIGHTLY_JOB),
+            Map.entry("ContractsRepository.findWithNoticeTerms", NIGHTLY_JOB),
             Map.entry("ContractsRepository.findByStatusAndEndDateBetween", NIGHTLY_JOB),
             Map.entry("ContractsRepository.findByStatusAndEndDateBefore", NIGHTLY_JOB),
             Map.entry("FinancialValuesRepository.findByContractId", VIA_CONTRACT),

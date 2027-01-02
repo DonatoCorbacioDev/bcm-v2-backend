@@ -574,7 +574,7 @@ class ContractSchedulerServiceTest {
         void lastReminderInTheSingular() {
             // Notice deadline tomorrow, a one-month renewal.
             Contracts contract = tacitContract(30, 1, today.plusDays(31));
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
@@ -589,7 +589,7 @@ class ContractSchedulerServiceTest {
         void remindsAboutTheNoticeDeadline() {
             // Notice deadline in 30 days, end date 120 days away.
             Contracts contract = tacitContract(90, 12, today.plusDays(120));
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
@@ -603,6 +603,34 @@ class ContractSchedulerServiceTest {
                             && body.contains("si rinnova automaticamente per altri 12 mesi")));
             verify(agentNotificationService).notifyNoticeDeadline(contract);
             verify(agentNotificationService, never()).notifyExpiringContract(any());
+        }
+
+        @Test
+        @DisplayName("Reminds a contract with its notice in months, writing the months (review of 2 January 2027)")
+        void remindsANoticeInMonths() {
+            // Three calendar months before an end date three months and 30 days away.
+            LocalDate endDate = today.plusDays(30).plusMonths(3);
+            Contracts contract = tacitContract(null, 12, endDate);
+            contract.setNoticeMonths(3);
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE)).thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"), anyString(),
+                    argThat(body -> body.contains("Preavviso:</span> <span class=\"value\">3 mesi</span>")
+                            && !body.contains("null")));
+        }
+
+        @Test
+        @DisplayName("Writes a notice in days in days, in the singular for one")
+        void writesTheNoticeInDays() {
+            Contracts contract = tacitContract(90, 12, today.plusDays(120));
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE)).thenReturn(List.of(contract));
+
+            schedulerService.sendExpirationNotifications();
+
+            verify(emailService).sendEmail(eq("anna@example.com"), anyString(),
+                    argThat(body -> body.contains("Preavviso:</span> <span class=\"value\">90 giorni</span>")));
         }
 
         @Test
@@ -623,7 +651,7 @@ class ContractSchedulerServiceTest {
         @DisplayName("Sends no reminder on days that aren't a threshold")
         void ignoresNonThresholdDays() {
             Contracts contract = tacitContract(90, 12, today.plusDays(110)); // deadline in 20 days
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
@@ -635,7 +663,7 @@ class ContractSchedulerServiceTest {
         @DisplayName("Without a stated renewal length the notice reminder just says it renews automatically")
         void noticeReminderWithoutRenewalLength() {
             Contracts contract = tacitContract(90, null, today.plusDays(120));
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
@@ -664,7 +692,7 @@ class ContractSchedulerServiceTest {
         @DisplayName("Uses 'Ultimo avviso' the day before the notice deadline")
         void finalNoticeTheDayBefore() {
             Contracts contract = tacitContract(90, 12, today.plusDays(91)); // deadline tomorrow
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();
@@ -679,7 +707,7 @@ class ContractSchedulerServiceTest {
         @DisplayName("On the last day itself, a missed final reminder still goes out: 'oggi è l'ultimo giorno'")
         void finalNoticeOnTheDayItself() {
             Contracts contract = tacitContract(90, 12, today.plusDays(90)); // deadline today
-            when(contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE))
+            when(contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE))
                     .thenReturn(List.of(contract));
 
             schedulerService.sendExpirationNotifications();

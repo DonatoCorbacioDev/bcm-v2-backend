@@ -71,6 +71,20 @@ class ContractRenewalTermsTest {
     }
 
     @Test
+    @DisplayName("Writes the notice in the unit the contract states it, in the singular for one")
+    void noticeAsWritten() {
+        Contracts c = contract(true, 1, 12, LocalDate.of(2027, Month.OCTOBER, 31));
+        assertEquals("1 giorno", c.noticeAsWritten());
+        c.setNoticeDays(90);
+        assertEquals("90 giorni", c.noticeAsWritten());
+        c.setNoticeMonths(1);
+        assertEquals("1 mese", c.noticeAsWritten());
+        c.setNoticeMonths(3);
+        assertEquals("3 mesi", c.noticeAsWritten());
+        assertNull(contract(true, null, 12, LocalDate.of(2027, Month.OCTOBER, 31)).noticeAsWritten());
+    }
+
+    @Test
     @DisplayName("31 October with 3 months: 31 July, where 90 days gave 2 August (the case the review reproduced)")
     void monthsAndNinetyDaysDiffer() {
         Contracts inMonths = contract(true, null, 12, LocalDate.of(2027, Month.OCTOBER, 31));

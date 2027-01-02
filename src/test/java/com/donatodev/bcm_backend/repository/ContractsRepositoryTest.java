@@ -125,6 +125,30 @@ class ContractsRepositoryTest {
                 .contractNumber(number).startDate(TODAY).status(ContractStatus.ACTIVE).build();
     }
 
+    @Test
+    @DisplayName("findWithNoticeTerms: finds a notice in days or in months, only for active tacit renewals")
+    void findsNoticeInDaysOrMonths() {
+        Contracts days = buildContract("N-DAYS", ContractStatus.ACTIVE, manager, TODAY, TODAY.plusYears(1));
+        days.setAutoRenew(true);
+        days.setNoticeDays(90);
+        Contracts months = buildContract("N-MONTHS", ContractStatus.ACTIVE, manager, TODAY, TODAY.plusYears(1));
+        months.setAutoRenew(true);
+        months.setNoticeMonths(3);
+        Contracts noNotice = buildContract("N-NONE", ContractStatus.ACTIVE, manager, TODAY, TODAY.plusYears(1));
+        noNotice.setAutoRenew(true);
+        Contracts notRenewing = buildContract("N-OFF", ContractStatus.ACTIVE, manager, TODAY, TODAY.plusYears(1));
+        notRenewing.setAutoRenew(false);
+        notRenewing.setNoticeMonths(3);
+        Contracts cancelled = buildContract("N-CANC", ContractStatus.CANCELLED, manager, TODAY, TODAY.plusYears(1));
+        cancelled.setAutoRenew(true);
+        cancelled.setNoticeMonths(3);
+        contractsRepository.saveAll(java.util.List.of(days, months, noNotice, notRenewing, cancelled));
+
+        assertEquals(java.util.Set.of("N-DAYS", "N-MONTHS"),
+                contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE).stream()
+                        .map(Contracts::getContractNumber).collect(java.util.stream.Collectors.toSet()));
+    }
+
     @Nested
     @DisplayName("findByManagerId")
     class FindByManagerId {

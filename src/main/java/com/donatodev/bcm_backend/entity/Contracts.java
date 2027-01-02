@@ -189,6 +189,21 @@ public class Contracts {
     private Integer renewalMonths;
 
     /**
+     * The notice as the contract states it, "3 mesi", "1 mese" or "90 giorni",
+     * for the texts BCM writes (the reminder email); null when not stated.
+     * Not a getter on purpose: it's derived, not mapped.
+     */
+    public String noticeAsWritten() {
+        if (noticeMonths != null) {
+            return noticeMonths + (noticeMonths == 1 ? " mese" : " mesi");
+        }
+        if (noticeDays != null) {
+            return noticeDays + (noticeDays == 1 ? " giorno" : " giorni");
+        }
+        return null;
+    }
+
+    /**
      * The last day to give notice, or {@code null} when the contract doesn't
      * renew tacitly or its notice period isn't stated. A notice in months is
      * counted in calendar months, as the contract states it and as the public

@@ -113,7 +113,7 @@ public class ContractSchedulerService {
                 notificationsSent += remind(contract, Kind.EXPIRY, contract.getEndDate(), today);
             }
         }
-        for (Contracts contract : contractsRepository.findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus.ACTIVE)) {
+        for (Contracts contract : contractsRepository.findWithNoticeTerms(ContractStatus.ACTIVE)) {
             notificationsSent += remind(contract, Kind.NOTICE_DEADLINE, contract.noticeDeadline(), today);
         }
 
@@ -395,7 +395,7 @@ public class ContractSchedulerService {
                     + "<div class=\"detail\"><span class=\"label\">Data di scadenza:</span>"
                     + " <span class=\"value\">" + expirationDate + "</span></div>"
                     + "<div class=\"detail\"><span class=\"label\">Preavviso:</span>"
-                    + " <span class=\"value\">" + contract.getNoticeDays() + " giorni</span></div>";
+                    + " <span class=\"value\">" + contract.noticeAsWritten() + "</span></div>";
             closing = "Decidi se rinnovarlo. Per disdirlo, verifica le modalità previste dal contratto "
                     + "e invia la disdetta entro il termine.";
         } else {

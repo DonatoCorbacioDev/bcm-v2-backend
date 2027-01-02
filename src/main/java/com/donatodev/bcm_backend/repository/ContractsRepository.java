@@ -101,8 +101,14 @@ public interface ContractsRepository extends JpaRepository<Contracts, UUID> {
      */
     Optional<Contracts> findByIdAndOrganization_Id(UUID id, UUID orgId);
 
-    /** Active contracts renewing tacitly with a stated notice period: reminded about their notice deadline. */
-    List<Contracts> findByStatusAndAutoRenewTrueAndNoticeDaysIsNotNull(ContractStatus status);
+    /**
+     * Active contracts renewing tacitly with a stated notice period, in days or
+     * in months (V71): reminded about their notice deadline. Days alone left a
+     * contract with its notice in months without any reminder.
+     */
+    @Query("SELECT c FROM Contracts c WHERE c.status = :status AND c.autoRenew = true"
+            + " AND (c.noticeDays IS NOT NULL OR c.noticeMonths IS NOT NULL)")
+    List<Contracts> findWithNoticeTerms(@Param("status") ContractStatus status);
 
     /**
      * Finds all contracts assigned to a specific manager and having the
