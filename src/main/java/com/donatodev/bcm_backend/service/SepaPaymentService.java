@@ -99,6 +99,34 @@ public class SepaPaymentService {
         this.auditLogService = auditLogService;
     }
 
+    /**
+     * Refuses an invoice the SEPA file must not pay: already in a batch, not
+     * paid by bank transfer, without the supplier's IBAN, or in instalments.
+     */
+    private void checkPayableByTransfer(ElectronicInvoice invoice) {
+        if (invoice.getSepaBatch() != null) {
+            securityEvents.recordEvent(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "ElectronicInvoice",
+                    invoice.getId(), "invoice already paid by SEPA batch " + invoice.getSepaBatch().getId());
+            throw new IllegalArgumentException("La fattura " + invoice.getId() + " è già inclusa in un pagamento SEPA");
+        }
+        // RiBa and direct debits are collected by the supplier: a transfer
+        // on top would pay the invoice twice. Card, cash and the like are
+        // paid outside BCM.
+        if (!PaymentMethods.paidByTransfer(invoice.getPaymentMethod())) {
+            throw new IllegalArgumentException("La fattura " + invoice.getId()
+                    + " non si paga con bonifico (modalità " + invoice.getPaymentMethod() + ")");
+        }
+        if (invoice.getSupplierIban() == null || invoice.getSupplierIban().isBlank()) {
+            throw new IllegalArgumentException("La fattura " + invoice.getId() + " non ha un IBAN fornitore");
+        }
+        // Instalments have their own amounts and due dates: one transfer
+        // of the total would pay all of them on the first date.
+        if (invoice.getPaymentInstallments() != null && invoice.getPaymentInstallments() > 1) {
+            throw new IllegalArgumentException("La fattura " + invoice.getId() + " è divisa in "
+                    + invoice.getPaymentInstallments() + " rate e va pagata fuori da BCM, una rata alla volta");
+        }
+    }
+
     @Transactional
     public FileDownload createSepaPayment(UUID contractId, List<UUID> invoiceIds, LocalDate requestedExecutionDate) {
         Contracts contract = contractAccessGuard.getContractInScope(contractId);
@@ -115,29 +143,7 @@ public class SepaPaymentService {
         }
 
         String currency = resolveCurrency(invoices);
-        for (ElectronicInvoice invoice : invoices) {
-            if (invoice.getSepaBatch() != null) {
-                securityEvents.recordEvent(SecurityEvents.Type.DUPLICATE_PAYMENT_REFUSED, "ElectronicInvoice",
-                        invoice.getId(), "invoice already paid by SEPA batch " + invoice.getSepaBatch().getId());
-                throw new IllegalArgumentException("La fattura " + invoice.getId() + " è già inclusa in un pagamento SEPA");
-            }
-            // RiBa and direct debits are collected by the supplier: a transfer
-            // on top would pay the invoice twice. Card, cash and the like are
-            // paid outside BCM.
-            if (!PaymentMethods.paidByTransfer(invoice.getPaymentMethod())) {
-                throw new IllegalArgumentException("La fattura " + invoice.getId()
-                        + " non si paga con bonifico (modalità " + invoice.getPaymentMethod() + ")");
-            }
-            if (invoice.getSupplierIban() == null || invoice.getSupplierIban().isBlank()) {
-                throw new IllegalArgumentException("La fattura " + invoice.getId() + " non ha un IBAN fornitore");
-            }
-            // Instalments have their own amounts and due dates: one transfer
-            // of the total would pay all of them on the first date.
-            if (invoice.getPaymentInstallments() != null && invoice.getPaymentInstallments() > 1) {
-                throw new IllegalArgumentException("La fattura " + invoice.getId() + " è divisa in "
-                        + invoice.getPaymentInstallments() + " rate e va pagata fuori da BCM, una rata alla volta");
-            }
-        }
+        invoices.forEach(this::checkPayableByTransfer);
 
         checkVerifiedIban(contract, invoices);
 
