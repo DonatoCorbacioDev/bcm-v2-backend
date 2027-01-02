@@ -25,8 +25,24 @@ public record FatturaPaInvoiceData(
         BigDecimal vatAmount,
         SupplierAddress supplierAddress,
         /** ModalitaPagamento of the first payment detail (MP05, MP12...), null without payment terms. */
-        String paymentMethod
+        String paymentMethod,
+        /**
+         * How many DettaglioPagamento the invoice has: 0 without payment
+         * terms, 1 for a single payment, more for instalments due on
+         * different dates.
+         */
+        int paymentInstallments
 ) {
+
+    /** Without the instalment count: call sites predating it (one payment when terms are stated). */
+    public FatturaPaInvoiceData(String supplierName, String supplierVatNumber, String documentType,
+            String invoiceNumber, LocalDate invoiceDate, BigDecimal totalAmount, String currency,
+            List<InvoiceLineItemDTO> lineItems, String supplierIban, String supplierBic, LocalDate paymentDueDate,
+            BigDecimal taxableAmount, BigDecimal vatAmount, SupplierAddress supplierAddress, String paymentMethod) {
+        this(supplierName, supplierVatNumber, documentType, invoiceNumber, invoiceDate, totalAmount, currency,
+                lineItems, supplierIban, supplierBic, paymentDueDate, taxableAmount, vatAmount, supplierAddress,
+                paymentMethod, paymentMethod == null ? 0 : 1);
+    }
 
     /** Without the payment method: call sites predating it. */
     public FatturaPaInvoiceData(String supplierName, String supplierVatNumber, String documentType,

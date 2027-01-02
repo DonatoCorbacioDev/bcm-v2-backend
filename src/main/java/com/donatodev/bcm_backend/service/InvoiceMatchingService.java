@@ -227,11 +227,22 @@ public class InvoiceMatchingService {
         return NON_ALPHANUMERIC.matcher(raw.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
+    /**
+     * 1.0 for the same amount, down to 0.0 as they drift apart. A credit note
+     * (negative) only matches a negative expected value and an invoice only a
+     * positive one; the difference is measured against the expected amount's
+     * size, so a negative expected value can't push the score above 1.0
+     * (which the match_confidence CHECK would refuse).
+     */
     private double amountScore(BigDecimal invoiceAmount, double financialAmount) {
         if (invoiceAmount == null || financialAmount == 0.0) {
             return 0.0;
         }
-        double relativeDiff = Math.abs(invoiceAmount.doubleValue() - financialAmount) / financialAmount;
+        if (invoiceAmount.signum() != (int) Math.signum(financialAmount)) {
+            return 0.0;
+        }
+        double invoice = invoiceAmount.doubleValue();
+        double relativeDiff = Math.abs(invoice - financialAmount) / Math.abs(financialAmount);
         return Math.max(0.0, 1.0 - relativeDiff);
     }
 

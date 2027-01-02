@@ -112,7 +112,7 @@ public class FatturaPaXmlParserService {
         return new FatturaPaInvoiceData(supplierName, supplierVatNumber, documentType,
                 invoiceNumber, invoiceDate, totalAmount, currency, lineItems,
                 supplierIban, supplierBic, paymentDueDate, taxableAndVat[0], taxableAndVat[1], supplierAddress,
-                paymentMethod);
+                paymentMethod, countPaymentDetails(body));
     }
 
     /** Sede: Indirizzo, NumeroCivico (optional), CAP, Comune, Provincia (optional), Nazione. */
@@ -352,6 +352,18 @@ public class FatturaPaXmlParserService {
             }
         }
         return result;
+    }
+
+    /**
+     * Every DettaglioPagamento of the body, across its DatiPagamento blocks:
+     * more than one means instalments, each with its own amount and due date.
+     */
+    static int countPaymentDetails(Element body) {
+        int count = 0;
+        for (Element datiPagamento : findChildrenByLocalName(body, "DatiPagamento")) {
+            count += findChildrenByLocalName(datiPagamento, "DettaglioPagamento").size();
+        }
+        return count;
     }
 
     static Element findDescendantByLocalName(Element root, String... path) {

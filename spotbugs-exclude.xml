@@ -392,6 +392,12 @@
         <Bug pattern="CRLF_INJECTION_LOGS"/>
     </Match>
     <Match>
+        <!-- Logs the invoice id (a UUID) and an exception class name, as InvoicePaymentMethodBackfill. -->
+        <Class name="com.donatodev.bcm_backend.service.InvoiceInstallmentsBackfill"/>
+        <Method name="backfill"/>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+    </Match>
+    <Match>
         <Class name="com.donatodev.bcm_backend.service.InvoiceTaxableAmountBackfill"/>
         <Method name="backfill"/>
         <Bug pattern="CRLF_INJECTION_LOGS"/>

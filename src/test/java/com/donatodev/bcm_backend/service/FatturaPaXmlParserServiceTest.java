@@ -244,6 +244,31 @@ class FatturaPaXmlParserServiceTest {
         }
 
         @Test
+        @DisplayName("counts the instalments: two 610 € payments on different dates, 0 without payment terms")
+        void shouldCountInstallments() throws Exception {
+            String payment = """
+                            </DatiBeniServizi>
+                            <DatiPagamento>
+                                <CondizioniPagamento>TP01</CondizioniPagamento>
+                                <DettaglioPagamento>
+                                    <ModalitaPagamento>MP05</ModalitaPagamento>
+                                    <DataScadenzaPagamento>2026-02-28</DataScadenzaPagamento>
+                                    <ImportoPagamento>610.00</ImportoPagamento>
+                                </DettaglioPagamento>
+                                <DettaglioPagamento>
+                                    <ModalitaPagamento>MP05</ModalitaPagamento>
+                                    <DataScadenzaPagamento>2026-03-31</DataScadenzaPagamento>
+                                    <ImportoPagamento>610.00</ImportoPagamento>
+                                </DettaglioPagamento>
+                            </DatiPagamento>""";
+            String xml = new String(loadResource("fattura-pa-sample.xml"), java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("        </DatiBeniServizi>", payment);
+
+            assertEquals(2, parserService.parse(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)).paymentInstallments());
+            assertEquals(0, parserService.parse(loadResource("fattura-pa-sample.xml")).paymentInstallments());
+        }
+
+        @Test
         @DisplayName("reads the supplier's registered office (Sede) for its address")
         void shouldReadSupplierAddress() throws Exception {
             FatturaPaInvoiceData.SupplierAddress address =

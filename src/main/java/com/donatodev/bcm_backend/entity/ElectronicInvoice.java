@@ -94,6 +94,14 @@ public class ElectronicInvoice extends StoredFile {
     @Column(name = "payment_method", length = 4)
     private String paymentMethod;
 
+    /**
+     * DettaglioPagamento count (V70): more than one means instalments, which
+     * a single SEPA transfer of the total would pay early. Null for invoices
+     * not read yet (InvoiceInstallmentsBackfill fills them at startup).
+     */
+    @Column(name = "payment_installments")
+    private Integer paymentInstallments;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sepa_batch_id")
     private SepaPaymentBatch sepaBatch;

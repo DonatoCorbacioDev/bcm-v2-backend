@@ -177,6 +177,40 @@ class InvoiceMatchingServiceTest {
         }
 
         @Test
+        @Order(102)
+        @DisplayName("credit note: -80 € against an expected -100 € in the same month scores 0.88, never above 1")
+        void creditNoteScoresWithinRange() {
+            Contracts contract = contract(counterparty());
+            ElectronicInvoice invoice = invoice(contract, "Vertice Legal S.r.l.", "IT12345678901",
+                    new BigDecimal("-97.60"), LocalDate.of(2026, Month.JANUARY, 10));
+            invoice.setTaxableAmount(new BigDecimal("-80.00"));
+            FinancialValues candidate = financialValue(uid(100), contract, 1, 2026, -100.0);
+            when(financialValuesRepository.findByContractId(CONTRACT_ID)).thenReturn(List.of(candidate));
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            // 0.6 * (1 - 20/100) + 0.4 * 1.0: before the fix the amount part was 1.2, so 1.12.
+            assertEquals(InvoiceMatchStatus.SUGGESTED, invoice.getMatchStatus());
+            assertEquals(0.88, invoice.getMatchConfidence(), 0.0001);
+        }
+
+        @Test
+        @Order(103)
+        @DisplayName("a credit note never matches a positive expected value on the amount")
+        void creditNoteDoesNotMatchPositiveAmount() {
+            Contracts contract = contract(counterparty());
+            ElectronicInvoice invoice = invoice(contract, "Vertice Legal S.r.l.", "IT12345678901",
+                    new BigDecimal("-100.00"), LocalDate.of(2026, Month.JANUARY, 10));
+            FinancialValues candidate = financialValue(uid(100), contract, 1, 2026, 100.0);
+            when(financialValuesRepository.findByContractId(CONTRACT_ID)).thenReturn(List.of(candidate));
+
+            invoiceMatchingService.computeSuggestion(invoice);
+
+            // Only the date counts (0.4): the same month, right at the threshold, with no amount share.
+            assertEquals(0.4, invoice.getMatchConfidence(), 0.0001);
+        }
+
+        @Test
         @Order(2)
         @DisplayName("exact amount, one month apart → SUGGESTED with confidence 0.84")
         void suggestsWithOneMonthOffset() {

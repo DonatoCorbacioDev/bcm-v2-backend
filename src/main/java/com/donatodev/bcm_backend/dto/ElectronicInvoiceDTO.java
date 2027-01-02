@@ -56,8 +56,26 @@ public record ElectronicInvoiceDTO(
         boolean ibanChanged,
         // FatturaPA ModalitaPagamento (MP05 bank transfer, MP12 RiBa, MP19-21
         // direct debit...), null when the invoice states none.
-        String paymentMethod
+        String paymentMethod,
+        // DettaglioPagamento count: above 1 the invoice is paid in
+        // instalments, outside the SEPA file. Null when not read yet.
+        Integer paymentInstallments
 ) {
+
+    /** Without the instalment count: call sites predating it. */
+    public ElectronicInvoiceDTO(UUID id, UUID contractId, String fileName, Long fileSize, Instant uploadedAt,
+            String downloadUrl, String supplierName, String supplierVatNumber, String documentType,
+            String invoiceNumber, LocalDate invoiceDate, BigDecimal totalAmount, String currency,
+            List<InvoiceLineItemDTO> lineItems, String supplierIban, String supplierBic, LocalDate paymentDueDate,
+            UUID sepaBatchId, InvoiceMatchStatus matchStatus, UUID matchedFinancialValueId, Double matchConfidence,
+            Instant matchedAt, String matchedByUsername, BigDecimal taxableAmount, BigDecimal vatAmount,
+            BigDecimal expectedAmount, BigDecimal amountDifference, boolean ibanChanged, String paymentMethod) {
+        this(id, contractId, fileName, fileSize, uploadedAt, downloadUrl, supplierName, supplierVatNumber,
+                documentType, invoiceNumber, invoiceDate, totalAmount, currency, lineItems, supplierIban,
+                supplierBic, paymentDueDate, sepaBatchId, matchStatus, matchedFinancialValueId, matchConfidence,
+                matchedAt, matchedByUsername, taxableAmount, vatAmount, expectedAmount, amountDifference,
+                ibanChanged, paymentMethod, null);
+    }
 
     /** Without the payment method: call sites predating it. */
     public ElectronicInvoiceDTO(UUID id, UUID contractId, String fileName, Long fileSize, Instant uploadedAt,

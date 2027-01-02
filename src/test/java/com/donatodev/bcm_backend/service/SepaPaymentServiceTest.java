@@ -300,6 +300,25 @@ class SepaPaymentServiceTest {
         }
 
         @Test
+        @DisplayName("refuses an invoice in instalments: one transfer of the total would pay them all on the first date")
+        void shouldRefuseInvoiceInInstallments() {
+            Contracts contract = fakeContract();
+            Organization org = fakeOrganization("DE89370400440532013000", "COBADEFFXXX");
+            ElectronicInvoice invoice = fakeInvoice(uid(10), "IT60X0542811101000000123456", "EUR", new BigDecimal("1220.00"));
+            invoice.setPaymentInstallments(2);
+
+            List<UUID> invoiceIds = List.of(uid(10));
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(invoiceRepository.findByContractIdAndIdIn(CONTRACT_ID, invoiceIds)).thenReturn(List.of(invoice));
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
+
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> sepaPaymentService.createSepaPayment(CONTRACT_ID, invoiceIds, null));
+            assertTrue(e.getMessage().contains("è divisa in 2 rate"));
+            verify(batchRepository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("throws when some invoice IDs don't belong to the contract")
         void shouldThrowWhenInvoiceIdsNotFound() {
             Contracts contract = fakeContract();

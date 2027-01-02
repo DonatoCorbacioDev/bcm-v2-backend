@@ -131,6 +131,12 @@ public class SepaPaymentService {
             if (invoice.getSupplierIban() == null || invoice.getSupplierIban().isBlank()) {
                 throw new IllegalArgumentException("La fattura " + invoice.getId() + " non ha un IBAN fornitore");
             }
+            // Instalments have their own amounts and due dates: one transfer
+            // of the total would pay all of them on the first date.
+            if (invoice.getPaymentInstallments() != null && invoice.getPaymentInstallments() > 1) {
+                throw new IllegalArgumentException("La fattura " + invoice.getId() + " è divisa in "
+                        + invoice.getPaymentInstallments() + " rate e va pagata fuori da BCM, una rata alla volta");
+            }
         }
 
         checkVerifiedIban(contract, invoices);
