@@ -15,10 +15,13 @@ import java.util.UUID;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.donatodev.bcm_backend.auth.LoginOutcome;
 import com.donatodev.bcm_backend.auth.SessionIssuer;
@@ -61,6 +64,9 @@ public class OrganizationRegistrationService {
     static final String TOO_MANY_ATTEMPTS =
             "Troppi tentativi con un codice errato: compila di nuovo il modulo.";
 
+    static final String REGISTRATION_CLOSED =
+            "Le nuove registrazioni sono chiuse. BCM è un progetto dimostrativo e puoi provarlo dalla demo.";
+
     private static final int CODE_BOUND = 1_000_000;
 
     private final PendingRegistrationRepository pendingRepository;
@@ -70,6 +76,7 @@ public class OrganizationRegistrationService {
     private final SessionIssuer sessionIssuer;
     private final SecurityEvents securityEvents;
     private final PasswordStrengthService passwordStrength;
+    private final boolean registrationOpen;
     private final SecureRandom random = new SecureRandom();
 
     public OrganizationRegistrationService(
@@ -79,7 +86,9 @@ public class OrganizationRegistrationService {
             IEmailService emailService,
             SessionIssuer sessionIssuer,
             SecurityEvents securityEvents,
-            PasswordStrengthService passwordStrength) {
+            PasswordStrengthService passwordStrength,
+            @Value("${bcm.registration.open:false}") boolean registrationOpen) {
+        this.registrationOpen = registrationOpen;
         this.passwordStrength = passwordStrength;
         this.securityEvents = securityEvents;
         this.pendingRepository = pendingRepository;
@@ -96,6 +105,7 @@ public class OrganizationRegistrationService {
      */
     @Transactional
     public RegistrationStartedDTO start(OrganizationRegistrationRequest request, RequestOrigin origin) {
+        requireOpen();
         organizationService.validateNewRegistration(
                 request.adminUsername(), request.adminEmail(), request.termsVersion());
         passwordStrength.require(request.adminPassword(), request.adminUsername(), request.organizationName(),
@@ -140,6 +150,7 @@ public class OrganizationRegistrationService {
      */
     @Transactional(noRollbackFor = RegistrationCodeException.class)
     public RegistrationStartedDTO resend(String registrationId) {
+        requireOpen();
         PendingRegistration pending = findLive(registrationId);
         LocalDateTime now = now();
         int codesSent = codesAlreadySent(pending, now);
@@ -165,6 +176,7 @@ public class OrganizationRegistrationService {
      */
     @Transactional(noRollbackFor = RegistrationCodeException.class)
     public LoginOutcome confirm(String registrationId, String code, RequestOrigin origin) {
+        requireOpen();
         // Locked: concurrent wrong codes are all counted (findForUpdateByPublicId).
         PendingRegistration pending = live(pendingRepository.findForUpdateByPublicId(registrationId));
 
@@ -192,6 +204,17 @@ public class OrganizationRegistrationService {
         pendingRepository.delete(pending);
         // The new admin sets 2FA up before the first session (TwoFactorPolicy).
         return sessionIssuer.afterFirstFactor(admin);
+    }
+
+    /**
+     * Feature flag, checked first in every step: while BCM is a demo project,
+     * no organization is created, not even from a registration started before
+     * the switch was turned off. Reopening is one property (BCM_REGISTRATION_OPEN).
+     */
+    private void requireOpen() {
+        if (!registrationOpen) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, REGISTRATION_CLOSED);
+        }
     }
 
     /**
