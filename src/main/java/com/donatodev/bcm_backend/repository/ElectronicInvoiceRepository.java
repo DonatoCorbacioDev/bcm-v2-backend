@@ -65,8 +65,13 @@ public interface ElectronicInvoiceRepository extends JpaRepository<ElectronicInv
     /** Invoices uploaded before the payment method was read (V53), for the startup backfill. */
     List<ElectronicInvoice> findByPaymentMethodIsNull();
 
-    /** Invoices uploaded before the instalments were counted (V70), for the startup backfill. */
-    List<ElectronicInvoice> findByPaymentInstallmentsIsNull();
+    /**
+     * For the startup backfill: invoices whose instalments were never counted
+     * (V70), and single-payment invoices whose amount to pay was never read
+     * (V72). A single payment always states ImportoPagamento, so once read
+     * an invoice is not returned again.
+     */
+    List<ElectronicInvoice> findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(int singlePayment);
 
     /** The organization's invoices not paid by a SEPA batch yet: candidates for the home page's to-do list. */
     List<ElectronicInvoice> findByOrgIdAndSepaBatchIsNull(UUID orgId);

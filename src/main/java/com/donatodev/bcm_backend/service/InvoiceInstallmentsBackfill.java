@@ -22,6 +22,10 @@ import com.donatodev.bcm_backend.repository.ElectronicInvoiceRepository;
  * transfer of its total. An invoice with no payment terms gets 0 (not null):
  * it has been looked at, and isn't parsed again on every start. Same approach
  * as {@link InvoicePaymentMethodBackfill}.
+ * <p>
+ * Since V72 it also reads the amount to pay (ImportoPagamento) of
+ * single-payment invoices, so an old invoice with a withholding isn't paid
+ * in full by the SEPA file.
  */
 @Service
 public class InvoiceInstallmentsBackfill {
@@ -45,20 +49,22 @@ public class InvoiceInstallmentsBackfill {
     public void backfill() {
         int filled = 0;
         int skipped = 0;
-        for (ElectronicInvoice invoice : invoiceRepository.findByPaymentInstallmentsIsNull()) {
+        for (ElectronicInvoice invoice
+                : invoiceRepository.findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(1)) {
             try {
                 FatturaPaInvoiceData parsed = parser.parse(localStorageService.readDocument(invoice.getStoragePath()));
                 invoice.setPaymentInstallments(parsed.paymentInstallments());
+                invoice.setPaymentAmount(parsed.paymentAmount());
                 invoiceRepository.save(invoice);
                 filled++;
             } catch (RuntimeException e) {
                 // File gone or unreadable: left null, tried again next start.
                 skipped++;
-                logger.warn("Could not count the instalments of invoice {}: {}", invoice.getId(), e.getClass().getSimpleName());
+                logger.warn("Could not read the payment terms of invoice {}: {}", invoice.getId(), e.getClass().getSimpleName());
             }
         }
         if (filled > 0 || skipped > 0) {
-            logger.info("Invoice instalments backfill: {} filled, {} skipped", filled, skipped);
+            logger.info("Invoice payment terms backfill: {} filled, {} skipped", filled, skipped);
         }
     }
 }

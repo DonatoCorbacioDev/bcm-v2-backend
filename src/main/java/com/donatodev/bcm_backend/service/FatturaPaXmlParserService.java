@@ -109,10 +109,17 @@ public class FatturaPaXmlParserService {
             paymentMethod = getTextOrNull(dettaglioPagamento, "ModalitaPagamento");
         }
 
+        int installments = countPaymentDetails(body);
+        // Mandatory inside DettaglioPagamento per the schema. With instalments
+        // each has its own: no single amount to pay.
+        BigDecimal paymentAmount = dettaglioPagamento != null && installments == 1
+                ? parseOptionalAmount(getTextOrNull(dettaglioPagamento, "ImportoPagamento"))
+                : null;
+
         return new FatturaPaInvoiceData(supplierName, supplierVatNumber, documentType,
                 invoiceNumber, invoiceDate, totalAmount, currency, lineItems,
                 supplierIban, supplierBic, paymentDueDate, taxableAndVat[0], taxableAndVat[1], supplierAddress,
-                paymentMethod, countPaymentDetails(body));
+                paymentMethod, installments, paymentAmount);
     }
 
     /** Sede: Indirizzo, NumeroCivico (optional), CAP, Comune, Provincia (optional), Nazione. */

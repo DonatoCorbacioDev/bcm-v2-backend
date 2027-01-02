@@ -102,6 +102,23 @@ public class ElectronicInvoice extends StoredFile {
     @Column(name = "payment_installments")
     private Integer paymentInstallments;
 
+    /**
+     * ImportoPagamento of a single payment (V72): what the supplier asks to be
+     * paid, less than the total with a withholding or split payment. Null
+     * without payment terms, with instalments, or not read yet.
+     */
+    @Column(name = "payment_amount", precision = 15, scale = 2)
+    private BigDecimal paymentAmount;
+
+    /**
+     * What a SEPA transfer pays: the amount the invoice asks for when it
+     * states one, otherwise the total (as before V72). Not a getter on
+     * purpose: it's derived, not mapped.
+     */
+    public BigDecimal amountToPay() {
+        return paymentAmount != null ? paymentAmount : totalAmount;
+    }
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sepa_batch_id")
     private SepaPaymentBatch sepaBatch;

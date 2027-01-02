@@ -50,7 +50,7 @@ class InvoiceInstallmentsBackfillTest {
         ElectronicInvoice none = stored(uid(2), "b.xml");
         byte[] a = "a".getBytes();
         byte[] b = "b".getBytes();
-        when(invoiceRepository.findByPaymentInstallmentsIsNull()).thenReturn(List.of(twoRates, none));
+        when(invoiceRepository.findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(1)).thenReturn(List.of(twoRates, none));
         when(localStorageService.readDocument("a.xml")).thenReturn(a);
         when(localStorageService.readDocument("b.xml")).thenReturn(b);
         when(parser.parse(a)).thenReturn(parsed(2));
@@ -60,15 +60,33 @@ class InvoiceInstallmentsBackfillTest {
 
         assertEquals(2, twoRates.getPaymentInstallments());
         assertEquals(0, none.getPaymentInstallments());
+        assertNull(twoRates.getPaymentAmount());
         verify(invoiceRepository).save(twoRates);
         verify(invoiceRepository).save(none);
+    }
+
+    @Test
+    @DisplayName("Reads the amount to pay of an old single-payment invoice")
+    void fillsTheAmountToPay() {
+        ElectronicInvoice single = stored(uid(3), "c.xml");
+        single.setPaymentInstallments(1);
+        byte[] c = "c".getBytes();
+        when(invoiceRepository.findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(1)).thenReturn(List.of(single));
+        when(localStorageService.readDocument("c.xml")).thenReturn(c);
+        when(parser.parse(c)).thenReturn(new FatturaPaInvoiceData(null, null, "TD01", "1", null, new BigDecimal("1220.00"), "EUR",
+                List.of(), null, null, null, null, null, null, "MP05", 1, new BigDecimal("1020.00")));
+
+        backfill.backfill();
+
+        assertEquals(new BigDecimal("1020.00"), single.getPaymentAmount());
+        verify(invoiceRepository).save(single);
     }
 
     @Test
     @DisplayName("Leaves an unreadable invoice null, to try again on the next start")
     void skipsUnreadableFile() {
         ElectronicInvoice broken = stored(uid(1), "missing.xml");
-        when(invoiceRepository.findByPaymentInstallmentsIsNull()).thenReturn(List.of(broken));
+        when(invoiceRepository.findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(1)).thenReturn(List.of(broken));
         when(localStorageService.readDocument("missing.xml")).thenThrow(new IllegalStateException("gone"));
 
         backfill.backfill();
@@ -80,7 +98,7 @@ class InvoiceInstallmentsBackfillTest {
     @Test
     @DisplayName("Does nothing when every invoice already has its count")
     void nothingToDo() {
-        when(invoiceRepository.findByPaymentInstallmentsIsNull()).thenReturn(List.of());
+        when(invoiceRepository.findByPaymentInstallmentsIsNullOrPaymentInstallmentsAndPaymentAmountIsNull(1)).thenReturn(List.of());
 
         backfill.backfill();
 

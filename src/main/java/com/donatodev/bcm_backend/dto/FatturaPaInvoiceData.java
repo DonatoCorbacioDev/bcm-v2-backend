@@ -31,8 +31,26 @@ public record FatturaPaInvoiceData(
          * terms, 1 for a single payment, more for instalments due on
          * different dates.
          */
-        int paymentInstallments
+        int paymentInstallments,
+        /**
+         * ImportoPagamento of a single payment: what the supplier asks to be
+         * paid, which is less than the total with a withholding (ritenuta
+         * d'acconto) or split payment. Null without payment terms or with
+         * instalments (each has its own amount).
+         */
+        BigDecimal paymentAmount
 ) {
+
+    /** Without the amount to pay: call sites predating it (the total is paid). */
+    public FatturaPaInvoiceData(String supplierName, String supplierVatNumber, String documentType,
+            String invoiceNumber, LocalDate invoiceDate, BigDecimal totalAmount, String currency,
+            List<InvoiceLineItemDTO> lineItems, String supplierIban, String supplierBic, LocalDate paymentDueDate,
+            BigDecimal taxableAmount, BigDecimal vatAmount, SupplierAddress supplierAddress, String paymentMethod,
+            int paymentInstallments) {
+        this(supplierName, supplierVatNumber, documentType, invoiceNumber, invoiceDate, totalAmount, currency,
+                lineItems, supplierIban, supplierBic, paymentDueDate, taxableAmount, vatAmount, supplierAddress,
+                paymentMethod, paymentInstallments, null);
+    }
 
     /** Without the instalment count: call sites predating it (one payment when terms are stated). */
     public FatturaPaInvoiceData(String supplierName, String supplierVatNumber, String documentType,

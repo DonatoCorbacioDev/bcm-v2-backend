@@ -264,8 +264,33 @@ class FatturaPaXmlParserServiceTest {
             String xml = new String(loadResource("fattura-pa-sample.xml"), java.nio.charset.StandardCharsets.UTF_8)
                     .replace("        </DatiBeniServizi>", payment);
 
-            assertEquals(2, parserService.parse(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8)).paymentInstallments());
-            assertEquals(0, parserService.parse(loadResource("fattura-pa-sample.xml")).paymentInstallments());
+            FatturaPaInvoiceData inRates = parserService.parse(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertEquals(2, inRates.paymentInstallments());
+            // Each rate has its own amount: no single amount to pay.
+            assertNull(inRates.paymentAmount());
+            FatturaPaInvoiceData noTerms = parserService.parse(loadResource("fattura-pa-sample.xml"));
+            assertEquals(0, noTerms.paymentInstallments());
+            assertNull(noTerms.paymentAmount());
+        }
+
+        @Test
+        @DisplayName("reads the amount to pay of a single payment, less than the total with a withholding")
+        void shouldReadAmountToPay() throws Exception {
+            String payment = """
+                            </DatiBeniServizi>
+                            <DatiPagamento>
+                                <CondizioniPagamento>TP02</CondizioniPagamento>
+                                <DettaglioPagamento>
+                                    <ModalitaPagamento>MP05</ModalitaPagamento>
+                                    <ImportoPagamento>1020.00</ImportoPagamento>
+                                </DettaglioPagamento>
+                            </DatiPagamento>""";
+            String xml = new String(loadResource("fattura-pa-sample.xml"), java.nio.charset.StandardCharsets.UTF_8)
+                    .replace("        </DatiBeniServizi>", payment);
+
+            FatturaPaInvoiceData parsed = parserService.parse(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertEquals(1, parsed.paymentInstallments());
+            assertEquals(0, new BigDecimal("1020.00").compareTo(parsed.paymentAmount()));
         }
 
         @Test

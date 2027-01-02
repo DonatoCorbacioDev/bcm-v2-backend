@@ -300,6 +300,27 @@ class SepaPaymentServiceTest {
         }
 
         @Test
+        @DisplayName("pays what the invoice asks for, not its total: 1,020 of 1,220 with a withholding (review of 2 January 2027)")
+        void shouldPayTheAmountToPay() throws Exception {
+            Contracts contract = fakeContract();
+            Organization org = fakeOrganization("DE89370400440532013000", "COBADEFFXXX");
+            ElectronicInvoice invoice = fakeInvoice(uid(10), "IT60X0542811101000000123456", "EUR", new BigDecimal("1220.00"));
+            invoice.setPaymentAmount(new BigDecimal("1020.00"));
+
+            when(contractAccessGuard.getContractInScope(CONTRACT_ID)).thenReturn(contract);
+            when(invoiceRepository.findByContractIdAndIdIn(CONTRACT_ID, List.of(uid(10)))).thenReturn(List.of(invoice));
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
+            when(localStorageService.storeSepaPayment(eq(ORG_ID), eq(CONTRACT_ID), any())).thenReturn("sepa/5/1/uuid.xml");
+            when(batchRepository.save(any(SepaPaymentBatch.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            FileDownload result = sepaPaymentService.createSepaPayment(CONTRACT_ID, List.of(uid(10)), LocalDate.now().plusDays(1));
+
+            Document doc = parse(result.bytes());
+            assertEquals("1020.00", textOf(doc, "InstdAmt"));
+            assertEquals(0, new BigDecimal("1020.00").compareTo(new BigDecimal(textOf(doc, "CtrlSum"))));
+        }
+
+        @Test
         @DisplayName("refuses an invoice in instalments: one transfer of the total would pay them all on the first date")
         void shouldRefuseInvoiceInInstallments() {
             Contracts contract = fakeContract();

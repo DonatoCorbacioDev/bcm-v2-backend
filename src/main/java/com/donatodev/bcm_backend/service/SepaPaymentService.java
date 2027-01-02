@@ -154,8 +154,10 @@ public class SepaPaymentService {
             throw new IllegalArgumentException("La data di esecuzione non può essere nel passato");
         }
 
+        // What each invoice asks to be paid, not its total: with a withholding
+        // or split payment the supplier is owed less (ImportoPagamento).
         BigDecimal totalAmount = invoices.stream()
-                .map(ElectronicInvoice::getTotalAmount)
+                .map(ElectronicInvoice::amountToPay)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
@@ -420,8 +422,8 @@ public class SepaPaymentService {
 
                 Element amt = append(doc, txInf, "Amt");
                 Element instdAmt = append(doc, amt, "InstdAmt");
-                BigDecimal invoiceAmount = invoice.getTotalAmount() != null
-                        ? invoice.getTotalAmount().setScale(2, RoundingMode.HALF_UP)
+                BigDecimal invoiceAmount = invoice.amountToPay() != null
+                        ? invoice.amountToPay().setScale(2, RoundingMode.HALF_UP)
                         : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
                 instdAmt.setAttribute("Ccy", currency);
                 instdAmt.setTextContent(invoiceAmount.toPlainString());

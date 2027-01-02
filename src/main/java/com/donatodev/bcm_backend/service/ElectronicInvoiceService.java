@@ -148,6 +148,7 @@ public class ElectronicInvoiceService {
                 .paymentDueDate(parsed.paymentDueDate())
                 .paymentMethod(storedPaymentMethod(parsed.paymentMethod()))
                 .paymentInstallments(parsed.paymentInstallments())
+                .paymentAmount(parsed.paymentAmount())
                 .build();
         invoice.setLineItems(toLineItemEntities(parsed.lineItems(), invoice));
         invoice = invoiceRepository.save(invoice);
@@ -372,7 +373,8 @@ public class ElectronicInvoiceService {
                 // Same check as the home page's IBAN alerts and the SEPA payment, so the three never disagree.
                 IbanCheck.needsCheck(invoice, invoice.getContract().getCounterparty(), differentIbans),
                 invoice.getPaymentMethod(),
-                invoice.getPaymentInstallments());
+                invoice.getPaymentInstallments(),
+                invoice.getPaymentAmount());
     }
 
     /** The amount the contract expected for the period the invoice is matched (or suggested) to. */
