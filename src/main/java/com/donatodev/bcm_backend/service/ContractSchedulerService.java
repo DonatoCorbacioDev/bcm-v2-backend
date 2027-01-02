@@ -124,6 +124,12 @@ public class ContractSchedulerService {
      * The threshold a date this many days away falls under, if a reminder is
      * due: on the threshold day itself or up to CATCH_UP_DAYS after it.
      */
+    /** One "Label: value" line of the reminder email's contract details. */
+    private static String detailRow(String label, String value) {
+        return "<div class=\"detail\"><span class=\"label\">" + label + ":</span>"
+                + " <span class=\"value\">" + value + "</span></div>";
+    }
+
     static OptionalInt dueThreshold(long daysLeft) {
         for (int threshold : NOTIFICATION_THRESHOLDS) {
             if (daysLeft <= threshold && daysLeft >= Math.max(0, threshold - CATCH_UP_DAYS)) {
@@ -390,19 +396,15 @@ public class ContractSchedulerService {
             String renewal = renewalPhrase(contract.getRenewalMonths());
             title = "Termine di disdetta in arrivo";
             bannerText = noticeBanner(daysLeft) + " per disdire il contratto seguente: dopo, " + renewal + ".";
-            dateRows = "<div class=\"detail\"><span class=\"label\">Ultimo giorno per disdire:</span>"
-                    + " <span class=\"value\">" + contract.noticeDeadline().format(italianDate) + "</span></div>"
-                    + "<div class=\"detail\"><span class=\"label\">Data di scadenza:</span>"
-                    + " <span class=\"value\">" + expirationDate + "</span></div>"
-                    + "<div class=\"detail\"><span class=\"label\">Preavviso:</span>"
-                    + " <span class=\"value\">" + contract.noticeAsWritten() + "</span></div>";
+            dateRows = detailRow("Ultimo giorno per disdire", contract.noticeDeadline().format(italianDate))
+                    + detailRow("Data di scadenza", expirationDate)
+                    + detailRow("Preavviso", contract.noticeAsWritten());
             closing = "Decidi se rinnovarlo. Per disdirlo, verifica le modalità previste dal contratto "
                     + "e invia la disdetta entro il termine.";
         } else {
             title = "Contratto in scadenza";
             bannerText = "Il contratto seguente scade " + expiryWhen(daysLeft) + ".";
-            dateRows = "<div class=\"detail\"><span class=\"label\">Data di scadenza:</span>"
-                    + " <span class=\"value\">" + expirationDate + "</span></div>";
+            dateRows = detailRow("Data di scadenza", expirationDate);
             closing = "Verifica il contratto e intervieni prima della data di scadenza.";
         }
 
@@ -424,12 +426,9 @@ public class ContractSchedulerService {
                 + "<div class=\"banner\"><strong>" + urgencyText + " – azione richiesta</strong><br>"
                 + bannerText + "</div>"
                 + "<h3>Dettagli del contratto:</h3>"
-                + "<div class=\"detail\"><span class=\"label\">Numero contratto:</span>"
-                + " <span class=\"value\">" + contractNumber + "</span></div>"
-                + "<div class=\"detail\"><span class=\"label\">Controparte:</span>"
-                + " <span class=\"value\">" + customerName + "</span></div>"
-                + "<div class=\"detail\"><span class=\"label\">Progetto:</span>"
-                + " <span class=\"value\">" + projectName + "</span></div>"
+                + detailRow("Numero contratto", contractNumber)
+                + detailRow("Controparte", customerName)
+                + detailRow("Progetto", projectName)
                 + dateRows
                 + "<p style=\"margin-top: 20px;\">" + closing + "</p>"
                 + "</div>"
