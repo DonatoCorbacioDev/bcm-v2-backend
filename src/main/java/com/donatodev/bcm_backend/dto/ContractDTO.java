@@ -47,8 +47,9 @@ import com.donatodev.bcm_backend.validation.InputLimits;
  * @param billingFrequency how often the contract invoices; together with {@code financialTypeId}/{@code annualValue}, opts a contract into automatic financial-value generation (optional)
  * @param autoRenew whether the contract renews tacitly (null = not stated)
  * @param noticeDays days of notice required to stop the tacit renewal (optional)
+ * @param noticeMonths the notice in months, when the contract states it in months (optional); wins over noticeDays
  * @param renewalMonths length of each tacit renewal, in months (optional)
- * @param noticeDeadline read-only: last day to give notice, {@code endDate - noticeDays}; null unless both terms are stated
+ * @param noticeDeadline read-only: last day to give notice, {@code endDate} minus the notice (calendar months or days); null unless both terms are stated
  * @param daysUntilNoticeDeadline read-only: days left until {@code noticeDeadline}, for ACTIVE contracts
  */
 public record ContractDTO(
@@ -82,8 +83,25 @@ public record ContractDTO(
         Integer daysUntilNoticeDeadline,
         // The row's version when read (V61): sent back on an update, which is
         // refused (409) if someone changed the contract meanwhile. Null: not checked.
-        Long version
+        Long version,
+        // The notice in calendar months ("3 mesi"), counted as the contract
+        // says it: 3 months before 31 October is 31 July, not 90 days (2 August).
+        @Min(value = 1, message = "Il preavviso in mesi deve essere di almeno 1 mese")
+        @Max(value = 120, message = "Il preavviso non può superare i 120 mesi") Integer noticeMonths
         ) {
+
+    /** Without the notice in months: call sites predating it. */
+    public ContractDTO(UUID id, UUID counterpartyId, CounterpartyDTO counterparty, String contractNumber, String wbsCode,
+            String projectName, ContractStatus status, LocalDate startDate, LocalDate endDate,
+            UUID areaId, UUID managerId, String managerName, ManagerDTO manager, BusinessAreaDTO area,
+            Integer daysUntilExpiry, WorkflowStage workflowStage, UUID financialTypeId, Double annualValue,
+            BillingFrequency billingFrequency, Boolean autoRenew, Integer noticeDays, Integer renewalMonths,
+            LocalDate noticeDeadline, Integer daysUntilNoticeDeadline, Long version) {
+        this(id, counterpartyId, counterparty, contractNumber, wbsCode, projectName, status, startDate, endDate,
+                areaId, managerId, managerName, manager, area, daysUntilExpiry, workflowStage, financialTypeId,
+                annualValue, billingFrequency, autoRenew, noticeDays, renewalMonths, noticeDeadline,
+                daysUntilNoticeDeadline, version, null);
+    }
 
     /** Without the version: call sites predating optimistic locking. */
     public ContractDTO(UUID id, UUID counterpartyId, CounterpartyDTO counterparty, String contractNumber, String wbsCode,

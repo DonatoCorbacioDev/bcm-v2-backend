@@ -55,6 +55,48 @@ class ContractRenewalTermsTest {
         assertTrue(c.renewsTacitly());
     }
 
+    @ParameterizedTest(name = "end {0}, {1} months of notice: last day {2}")
+    @CsvSource({
+            "2027-10-31, 3, 2027-07-31",
+            "2027-05-31, 3, 2027-02-28",
+            "2028-05-31, 3, 2028-02-29",
+            "2027-12-31, 1, 2027-11-30"
+    })
+    @DisplayName("A notice in months counts calendar months, as the public calculator does, not 30 days a month")
+    void noticeInMonthsCountsCalendarMonths(LocalDate end, int months, LocalDate expected) {
+        Contracts c = contract(true, null, 12, end);
+        c.setNoticeMonths(months);
+
+        assertEquals(expected, c.noticeDeadline());
+    }
+
+    @Test
+    @DisplayName("31 October with 3 months: 31 July, where 90 days gave 2 August (the case the review reproduced)")
+    void monthsAndNinetyDaysDiffer() {
+        Contracts inMonths = contract(true, null, 12, LocalDate.of(2027, Month.OCTOBER, 31));
+        inMonths.setNoticeMonths(3);
+        Contracts inDays = contract(true, 90, 12, LocalDate.of(2027, Month.OCTOBER, 31));
+
+        assertEquals(LocalDate.of(2027, Month.JULY, 31), inMonths.noticeDeadline());
+        assertEquals(LocalDate.of(2027, Month.AUGUST, 2), inDays.noticeDeadline());
+    }
+
+    @Test
+    @DisplayName("Saves a notice in months in place of the days, and carries it in the DTO")
+    void monthsReplaceDays() {
+        Contracts c = contract(true, 90, 12, LocalDate.of(2027, Month.OCTOBER, 31));
+        ContractDTO update = new ContractDTO(uid(1), uid(1), null, "MAN-1", null, null, ContractStatus.ACTIVE,
+                c.getStartDate(), c.getEndDate(), uid(1), null, null, null, null, null, null, null, null, null,
+                true, 90, 12, null, null, null, 3);
+
+        mapper.applyRenewalTerms(c, update);
+
+        assertEquals(3, c.getNoticeMonths());
+        assertNull(c.getNoticeDays());
+        assertEquals(3, mapper.toDTO(c).noticeMonths());
+        assertEquals(LocalDate.of(2027, Month.JULY, 31), mapper.toDTO(c).noticeDeadline());
+    }
+
     @ParameterizedTest(name = "autoRenew={0}, noticeDays={1}: no deadline")
     @CsvSource({ ",", "false, 90", "true," })
     @DisplayName("Has no deadline unless it renews tacitly with a stated notice period")
@@ -115,6 +157,7 @@ class ContractRenewalTermsTest {
 
         assertEquals(false, c.getAutoRenew());
         assertNull(c.getNoticeDays());
+        assertNull(c.getNoticeMonths());
         assertNull(c.getRenewalMonths());
     }
 

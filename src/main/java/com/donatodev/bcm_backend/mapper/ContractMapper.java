@@ -133,7 +133,8 @@ public class ContractMapper {
                 contract.getRenewalMonths(),
                 noticeDeadline,
                 daysUntilNoticeDeadline,
-                contract.getVersion()
+                contract.getVersion(),
+                contract.getNoticeMonths()
         );
     }
 
@@ -183,7 +184,9 @@ public class ContractMapper {
     public void applyRenewalTerms(Contracts contract, ContractDTO dto) {
         boolean renews = Boolean.TRUE.equals(dto.autoRenew());
         contract.setAutoRenew(dto.autoRenew());
-        contract.setNoticeDays(renews ? dto.noticeDays() : null);
+        // One unit only: a notice in months replaces one in days.
+        contract.setNoticeMonths(renews ? dto.noticeMonths() : null);
+        contract.setNoticeDays(renews && dto.noticeMonths() == null ? dto.noticeDays() : null);
         contract.setRenewalMonths(renews ? dto.renewalMonths() : null);
     }
 

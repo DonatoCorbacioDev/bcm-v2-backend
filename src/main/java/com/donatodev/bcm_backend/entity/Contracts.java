@@ -177,20 +177,34 @@ public class Contracts {
     @Column(name = "notice_days")
     private Integer noticeDays;
 
+    /**
+     * The notice in calendar months, when the contract states it so (V71);
+     * null otherwise. Set instead of {@link #noticeDays}, never with it.
+     */
+    @Column(name = "notice_months")
+    private Integer noticeMonths;
+
     /** Length of each tacit renewal, in months. */
     @Column(name = "renewal_months")
     private Integer renewalMonths;
 
     /**
-     * The last day to give notice ({@code endDate - noticeDays}), or
-     * {@code null} when the contract doesn't renew tacitly or its notice
-     * period isn't stated. Not a getter on purpose: it's derived, not mapped.
+     * The last day to give notice, or {@code null} when the contract doesn't
+     * renew tacitly or its notice period isn't stated. A notice in months is
+     * counted in calendar months, as the contract states it and as the public
+     * calculator counts it (lib/noticeDeadline.ts): 3 months before 31 October
+     * is 31 July, and before 31 May it is the last day of February. A notice
+     * in days is {@code endDate - noticeDays}. Not a getter on purpose: it's
+     * derived, not mapped.
      */
     public LocalDate noticeDeadline() {
-        if (!Boolean.TRUE.equals(autoRenew) || noticeDays == null || endDate == null) {
+        if (!Boolean.TRUE.equals(autoRenew) || endDate == null) {
             return null;
         }
-        return endDate.minusDays(noticeDays);
+        if (noticeMonths != null) {
+            return endDate.minusMonths(noticeMonths);
+        }
+        return noticeDays == null ? null : endDate.minusDays(noticeDays);
     }
 
     /** True when the contract renews tacitly and states for how long, so it can be renewed. */

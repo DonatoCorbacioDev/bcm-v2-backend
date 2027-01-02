@@ -48,7 +48,11 @@ public record ContractTermsDTO(UUID documentId, List<Term> terms, List<String> c
      * @param field     the contract field
      * @param value     machine value: "true"/"false", a number of days or
      *                  months, or an ISO date (yyyy-MM-dd)
-     * @param asWritten how the text says it, e.g. "tre mesi" for 90 days
+     * @param asWritten how the text says it. For the notice always "N giorni",
+     *                  "N mesi" or "1 mese" (ContractTermsExtractor.noticeAsWritten):
+     *                  the frontend saves a notice in months as months, since
+     *                  value holds it in days (30 a month) only to compare the
+     *                  rules with the model
      * @param sentence  the sentence the value was read from
      */
     public record Term(Field field, String value, String asWritten, String sentence) {
